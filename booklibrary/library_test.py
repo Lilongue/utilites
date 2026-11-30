@@ -1,7 +1,9 @@
+import os
+import tempfile
 import unittest
 
-from book import Book
-from library import Library
+from .book import Book
+from .library import Library
 
 
 
@@ -24,11 +26,13 @@ class LibraryTest(unittest.TestCase):
         book2 = Book.from_string(book_string2)
         library.add_book(book1)
         library.add_book(book2)
-        library.save_books_to_file('tmp_file.log')
-        library2 = Library()
-        library2.load_books_from_file('tmp_file.log')
-        self.assertTrue(book1 in set(library2.get_books()))
-        self.assertTrue(book2 in set(library2.get_books()))
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            log_path = os.path.join(tmp_dir, 'tmp_file.log')
+            library.save_books_to_file(log_path)
+            library2 = Library()
+            library2.load_books_from_file(log_path)
+            self.assertTrue(book1 in set(library2.get_books()))
+            self.assertTrue(book2 in set(library2.get_books()))
         
 
 if __name__ == '__main__':

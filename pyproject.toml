@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "booklibrary"
+version = "0.1.0"
+description = "Личный офлайн-каталог книг"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["pyperclip>=1.8"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["booklibrary*"]

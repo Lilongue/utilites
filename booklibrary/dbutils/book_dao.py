@@ -1,10 +1,6 @@
 import sqlite3
-import sys
-import os
 
-sys.path.append(os.getcwd())
-
-from booklibrary.book import Book
+from ..book import Book
 
 
 class BookDao:

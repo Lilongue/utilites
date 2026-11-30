@@ -1,15 +1,18 @@
 import os
 import shutil
 import sys
+from pathlib import Path
 
-sys.path.append(os.getcwd())
+if __package__ in (None, ''):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pyperclip
-from literation import detect_russian_letters, re_transliterate
+
+from booklibrary.literation import detect_russian_letters, re_transliterate
 from booklibrary.dbutils.book_dao import BookDao
-import collector
-from book import Book
-from library import Library
+from booklibrary import collector
+from booklibrary.book import Book
+from booklibrary.library import Library
 
 
 def get_book_from_file_path(filename, path, id):
@@ -156,8 +159,12 @@ def execute_commands(library):
             print('Unknown command. Please enter a valid command.')
 
 
-if __name__ == '__main__':
+def main() -> None:
     start_path = collector.get_path()
     library = collect_library(start_path)
     library.save_books_to_file()
     execute_commands(library)
+
+
+if __name__ == '__main__':
+    main()
