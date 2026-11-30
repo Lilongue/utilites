@@ -2,7 +2,80 @@
 
 utilites for home usage
 
+## Быстрый старт
+
+Требования: Windows, Python 3.11+.
+
+### Установка
+
+Из корня репозитория:
+
+```powershell
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+```
+
+`.[dev]` дополнительно ставит pytest. Вместо `py -3.11` подойдёт любой
+рабочий интерпретатор 3.11+ (не заглушка Microsoft Store из `python`).
+Если `pip install` падает на сборке (`bdist_wheel`), установите `wheel`
+(`.venv\Scripts\python -m pip install wheel`) и повторите. Если сети нет,
+установка не обязательна: из корня репозитория пакет виден и без неё, но
+`pyperclip` должен быть в выбранном интерпретаторе.
+
+### Запуск
+
+```powershell
+.venv\Scripts\python -m booklibrary
+# или сразу с путём к библиотеке:
+.venv\Scripts\python -m booklibrary "D:\Data\Books\Library"
+```
+
+Тот же запуск файлом: `.venv\Scripts\python booklibrary\runner.py ...`.
+
+Новый CLI `bl` появится на шаге 1; пока канонический вход — `python -m booklibrary`.
+
+Runner спрашивает путь к библиотеке (или берёт его из аргумента/буфера),
+читает или создаёт `library.log` **в текущем каталоге** и открывает REPL.
+Поэтому запускайте его из каталога, где должен лежать `library.log`; если
+запускаете из корня репозитория, не передавайте другой путь, иначе лог
+перезапишется. На машине с рабочей библиотекой перед первым запуском
+сделайте копию рабочего лога.
+
+Команды REPL: `quit`, `calc`, `many`, `lit`, `differ`, `dbsave`, `hello` —
+подробности в таблице ниже. Пустой ввод повторяет последнюю команду.
+
+### Тесты
+
+```powershell
+.venv\Scripts\python -m unittest booklibrary.library_test -v
+```
+
+Это тесты старой модели. Новые тесты этапа 1 будут на pytest в `tests/`
+(когда появятся); запуск: `.venv\Scripts\python -m pytest`.
+
+### Разработка
+
+- Код пакета — `booklibrary/`; метаданные и зависимости — `pyproject.toml`.
+- Запуск из исходников без установки: из корня репозитория
+  `.venv\Scripts\python -m booklibrary`.
+- `library.log`, `*.db`, `__pycache__`, `.venv` — локальные артефакты,
+  в git не входят.
+- Старые модули (`collector`, `literation`, `sanitizer`, `dbutils`) пока
+  остаются в пакете; новый код этапа 1 будет добавляться рядом, затем старые
+  модули уедут в `legacy/`.
+
+### Sanitizer
+
+```powershell
+.venv\Scripts\python booklibrary\sanitizer.py "<корень библиотеки>" --dirs
+```
+
+По умолчанию dry-run; `--apply` — реальное переименование.
+
 ## Library processing (booklibrary package)
+
+> Ниже — описание старых модулей; актуальные команды запуска — в разделе
+> «Быстрый старт».
 
 utilites for work with home library
 
