@@ -3,9 +3,9 @@ requires = ["setuptools>=61", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "booklibrary"
+name = "blib"
 version = "0.1.0"
-description = "Личный офлайн-каталог книг"
+description = "Личный офлайн-каталог книг — консольная утилита"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["pyperclip>=1.8"]
@@ -13,5 +13,8 @@ dependencies = ["pyperclip>=1.8"]
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
+[project.scripts]
+blib = "blib.cli:main"
+
 [tool.setuptools.packages.find]
-include = ["booklibrary*"]
+include = ["blib*"]
