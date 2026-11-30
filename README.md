@@ -63,9 +63,9 @@ utilites for work with home library
 только сохраняет CSV-лог rename_log_<дата>.csv рядом со скриптом.
 Реальное переименование выполняется только с флагом --apply, папки обрабатываются с флагом --dirs.
 
-Пример (интерпретатор — Anaconda, т.к. `python` в PATH не установлен):
+Пример (интерпретатор — тот, где установлены зависимости):
 ```
-D:\Programming\anaconda3\python.exe booklibrary/sanitizer.py "D:\Data\Books\Library" --dirs --apply
+python booklibrary/sanitizer.py "<корень библиотеки>" --dirs --apply
 ```
 
 **Основные методы**
