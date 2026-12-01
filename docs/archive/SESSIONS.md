@@ -1,8 +1,16 @@
 # План сессий по требованиям
 
 > Одна сессия = одна тема. Цель — список user stories и согласованный план
-> реализации, а не код. Контекст задачи — в [CONTEXT.md](CONTEXT.md).
+> реализации, а не код. Контекст задачи — в [CONTEXT.md](../requirements/CONTEXT.md).
 > Итоги раунда 0 (боли и границы) — в [round-00-pains-and-scope.md](round-00-pains-and-scope.md).
+
+> [!NOTE]
+> **Архив.** Процесс пройден, статусы и инструкции ниже — исторические. Пути в тексте
+> указаны по старой структуре `docs/`: `docs/requirements/SESSIONS.md` →
+> `docs/archive/SESSIONS.md`, `docs/requirements/round-NN-*.md` →
+> `docs/archive/round-NN-*.md`, `docs/requirements/IMPLEMENTATION-PLAN.md` →
+> `docs/plans/IMPLEMENTATION-PLAN.md`. Открытые вопросы сессий сведены в
+> [USER-STORIES.md](../requirements/USER-STORIES.md), раздел «Отложенные вопросы».
 
 ## Как проводить сессию
 
