@@ -3,7 +3,7 @@
 Хронология работы: что сделано и какие решения приняты.
 Новые записи — сверху. Текущее состояние и факты — в
 [requirements/CONTEXT.md](requirements/CONTEXT.md), план — в
-[requirements/IMPLEMENTATION-PLAN.md](requirements/IMPLEMENTATION-PLAN.md).
+[plans/IMPLEMENTATION-PLAN.md](plans/IMPLEMENTATION-PLAN.md).
 
 ## 1 декабря 2026 г.
 

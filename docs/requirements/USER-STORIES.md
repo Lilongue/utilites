@@ -1,9 +1,9 @@
 # User stories — свод, 25.11.2026
 
 > Собрано из раундов 0–5. Приоритеты: must / should / could / won't.
-> Критерии приёмки — в файлах сессий: [round-01](round-01-search.md),
-> [round-02](round-02-catalog.md), [round-03](round-03-notes.md),
-> [round-04](round-04-storage.md), [round-05](round-05-interface.md).
+> Критерии приёмки — в файлах сессий: [round-01](../archive/round-01-search.md),
+> [round-02](../archive/round-02-catalog.md), [round-03](../archive/round-03-notes.md),
+> [round-04](../archive/round-04-storage.md), [round-05](../archive/round-05-interface.md).
 
 ## Решение сессии 6: авторазбор — один механизм на всё
 

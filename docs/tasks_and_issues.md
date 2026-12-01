@@ -2,7 +2,7 @@
 
 Рабочий список: что предстоит сделать и что уже известно как проблемное.
 План этапов и критерии готовности — в
-[requirements/IMPLEMENTATION-PLAN.md](requirements/IMPLEMENTATION-PLAN.md).
+[plans/IMPLEMENTATION-PLAN.md](plans/IMPLEMENTATION-PLAN.md).
 Сделанное сюда не переносим — оно остаётся в
 [development_process.md](development_process.md).
 Локальные свойства машин — в `AGENTS.md` (файл локальный, в git не входит).
