@@ -1,0 +1,91 @@
+import os
+from pathlib import Path
+
+import pytest
+
+from blib.catalog import collect_books, extended_path
+
+SEP = os.sep
+
+
+@pytest.fixture
+def tree(tmp_path: Path) -> Path:
+    author_dir = tmp_path / "01_Тема" / "Автор 1"
+    author_dir.mkdir(parents=True)
+    (tmp_path / "02_Тема").mkdir()
+
+    for relative in (
+        "at_root.fb2",
+        "notes.txt",
+        "image.png",
+        "archive.zip",
+        "library.log",
+        "01_Тема/Автор 1/Book One.pdf",
+        "01_Тема/Автор 1/cover.jpg",
+        "01_Тема/Автор 1/archive.zip",
+        "02_Тема/Book Two.PDF",
+        "02_Тема/Book Three.epub",
+        "02_Тема/readme.md",
+    ):
+        path = tmp_path.joinpath(*relative.split("/"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x", encoding="utf-8")
+    return tmp_path
+
+
+def test_collect_books_returns_only_books_in_stable_order(tree):
+    books = collect_books(tree)
+
+    assert [
+        (book.id, book.name, book.patterns, book.path, book.author) for book in books
+    ] == [
+        (1, "at_root.fb2", ["at", "root"], "at_root.fb2", ""),
+        (2, "notes.txt", ["notes"], "notes.txt", ""),
+        (
+            3,
+            "Book One.pdf",
+            ["Book", "One"],
+            f"01_Тема{SEP}Автор 1{SEP}Book One.pdf",
+            "",
+        ),
+        (4, "Book Three.epub", ["Book", "Three"], f"02_Тема{SEP}Book Three.epub", ""),
+        (5, "Book Two.PDF", ["Book", "Two"], f"02_Тема{SEP}Book Two.PDF", ""),
+    ]
+
+
+def test_collect_books_is_deterministic(tree):
+    assert collect_books(tree) == collect_books(tree)
+
+
+def test_collect_books_accepts_string_path(tree):
+    assert len(collect_books(str(tree))) == 5
+
+
+def test_collect_books_on_empty_directory(tmp_path):
+    assert collect_books(tmp_path) == []
+
+
+def test_library_log_is_not_collected(tree):
+    assert all(book.name != "library.log" for book in collect_books(tree))
+
+
+def test_extended_path_for_local_dir(tmp_path):
+    result = extended_path(tmp_path)
+
+    if os.name == "nt":
+        assert result == "\\\\?\\" + str(tmp_path)
+    else:
+        assert result == str(tmp_path)
+
+
+def test_extended_path_for_unc_share():
+    if os.name != "nt":
+        pytest.skip("префикс \\\\?\\ актуален только для Windows")
+
+    assert extended_path(r"\\server\share\lib") == r"\\?\UNC\server\share\lib"
+
+
+def test_extended_path_is_idempotent(tmp_path):
+    once = extended_path(tmp_path)
+
+    assert extended_path(once) == once
