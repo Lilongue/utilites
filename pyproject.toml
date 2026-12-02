@@ -18,3 +18,7 @@ blib = "blib.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["blib*"]
+exclude = ["blib.tests*"]
+
+[tool.pytest.ini_options]
+testpaths = ["blib/tests"]
