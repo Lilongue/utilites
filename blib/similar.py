@@ -1,0 +1,138 @@
+"""Похожесть книг по паттернам имени: ``calc`` и ``many``.
+
+Формула повторяет замороженный ``collector.check_pattern``: доля паттернов
+книги, найденных среди паттернов запроса, от максимума длин, в процентах::
+
+    score = 100 * совпавшие_паттерны_книги / max(длина_книги, длина_запроса)
+
+Решения шага 0.4 — местные, поэтому живут здесь, а не в отдельном ADR:
+
+* сравнение без учёта регистра (``str.casefold``): имена на Windows
+  регистронезависимы;
+* из запроса берётся только имя файла (``os.path.basename``): папки — это
+  разделы библиотеки, их слова не должны размывать оценку; расширение
+  отбрасывает ``patterns_for``, как при сборе каталога;
+* порог 30 %: одно общее слово (год, «guide») даёт 16–25 % — это шум, два
+  общих слова — 28–42 % — уже осмысленно; книги ниже порога не показываем;
+* ``many`` смотрит только книжные расширения — тот же список, что при сборе
+  каталога (старый брал все файлы, включая картинки и архивы);
+* ``similar.log`` пишется в подпапку ``logs`` корня библиотеки; формат блока —
+  как у старого ``runner.find_similar``.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from blib.library import Book
+from blib.names import is_book_file, patterns_for
+
+# Порог похожести: ниже него совпадение считается шумом (см. docstring модуля).
+DEFAULT_THRESHOLD = 30
+
+LOGS_DIR_NAME = "logs"
+SIMILAR_LOG_NAME = "similar.log"
+
+
+@dataclass(frozen=True)
+class Match:
+    """Книга каталога и её похожесть на запрос в процентах."""
+
+    book: Book
+    score: int
+
+
+def _folded(patterns: Iterable[str]) -> list[str]:
+    return [pattern.casefold() for pattern in patterns]
+
+
+def similarity(book_patterns: Sequence[str], query_patterns: Sequence[str]) -> int:
+    """Похожесть паттернов книги на паттерны запроса, 0–100.
+
+    Считаются именно паттерны книги, найденные в запросе (как ``check_pattern``
+    старого ``collector``), поэтому оценка несимметрична. Дубликаты паттернов
+    книги считаются по отдельности — так же, как в старом коде.
+    """
+    book = _folded(book_patterns)
+    query = _folded(query_patterns)
+    pat_len = max(len(book), len(query))
+    if pat_len == 0:
+        return 0
+    matches = sum(1 for pattern in book if pattern in query)
+    return int(100 * matches / pat_len)
+
+
+def find_similar(
+    books: Iterable[Book],
+    filename: str,
+    *,
+    limit: int,
+    threshold: int = DEFAULT_THRESHOLD,
+) -> list[Match]:
+    """Похожие книги для имени файла (или пути), лучшие ``limit``.
+
+    Из пути берётся только имя файла: папки — это разделы библиотеки, а не
+    часть названия книги, иначе их слова размывали бы оценку. Сначала
+    отбрасываются книги ниже ``threshold``, затем сортировка по убыванию
+    оценки; при равенстве сохраняется порядок каталога.
+    """
+    query = patterns_for(os.path.basename(str(filename)))
+    if not query:
+        return []
+    matches = [
+        Match(book=book, score=similarity(book.patterns, query)) for book in books
+    ]
+    matches = [match for match in matches if match.score >= threshold]
+    matches.sort(key=lambda match: match.score, reverse=True)
+    return matches[:limit]
+
+
+def format_match(match: Match) -> str:
+    """Строка результата: оценка, имя файла, путь от корня."""
+    return f"{match.score:>3}%  {match.book.name}  [{match.book.path}]"
+
+
+def scan_folder(path) -> list[str]:
+    """Книжные файлы папки без рекурсии, в устойчивом порядке.
+
+    Старый ``collector.get_filenames`` брал все файлы; здесь тот же список
+    книжных расширений, что и при сборе каталога.
+    """
+    folder = Path(path)
+    return sorted(
+        (
+            entry.name
+            for entry in folder.iterdir()
+            if entry.is_file() and is_book_file(entry.name)
+        ),
+        key=lambda name: (name.casefold(), name),
+    )
+
+
+def similar_log_path(root) -> Path:
+    """Путь к ``similar.log``: подпапка ``logs`` в корне библиотеки."""
+    return Path(root) / LOGS_DIR_NAME / SIMILAR_LOG_NAME
+
+
+def write_similar_log(root, entries: Iterable[tuple[str, Sequence[Match]]]) -> Path:
+    """Записать ``similar.log``: блок на каждый файл папки.
+
+    Формат блока — как в старом ``runner.find_similar``: имя файла, линия из
+    двадцати дефисов, затем строки результатов; блоки разделены пустой строкой.
+    """
+    path = similar_log_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    blocks: list[str] = []
+    for filename, matches in entries:
+        lines = [format_match(match) for match in matches]
+        body = "\n".join(lines) if lines else "(нет совпадений выше порога)"
+        blocks.append(f"{filename}\n{'-' * 20}\n{body}")
+
+    with open(path, "w", encoding="utf-8", newline="\n") as log:
+        if blocks:
+            log.write("\n\n".join(blocks) + "\n")
+    return path

@@ -1,8 +1,8 @@
 """Точка входа консольной утилиты blib.
 
-Шаг 0.3: определить корень библиотеки, прочитать ``library.log`` из корня
-(если его нет — собрать каталог и сохранить) и показать итог. Команды
-REPL (``calc``/``many``) появятся на шаге 0.4.
+Шаг 0.4: определить корень библиотеки, прочитать ``library.log`` из корня
+(если его нет — собрать каталог и сохранить), показать итог и запустить REPL
+с командами ``calc``/``many``. Флаг ``--no-repl`` оставляет только сводку.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from blib import __version__
+from blib import __version__, repl
 from blib.catalog import collect_books
 from blib.library import load_log, log_path, save_log
 from blib.root import RootError, resolve_root
@@ -37,10 +37,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="корень библиотеки; если не задан — буфер обмена, затем текущая папка",
     )
     parser.add_argument("--version", action="version", version=f"blib {__version__}")
+    parser.add_argument(
+        "--no-repl",
+        action="store_true",
+        help="показать сводку и выйти, не запуская REPL",
+    )
     return parser
 
 
-def main(argv=None) -> int:
+def main(argv=None, *, prompt=None, out=None, paste=None) -> int:
+    out = print if out is None else out
     _configure_streams()
     args = build_parser().parse_args(argv)
 
@@ -63,9 +69,11 @@ def main(argv=None) -> int:
         print(f"blib: {error}", file=sys.stderr)
         return 1
 
-    print(f"Корень:      {root} ({source})")
-    print(f"library.log: {target} — {action}, книг: {len(books)}")
-    return 0
+    out(f"Корень:      {root} ({source})")
+    out(f"library.log: {target} — {action}, книг: {len(books)}")
+    if args.no_repl:
+        return 0
+    return repl.run(books, root, prompt=prompt, out=out, paste=paste)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ class RootError(Exception):
     """Не удалось определить корень библиотеки."""
 
 
-def _clean_path(text) -> str:
+def clean_path(text) -> str:
     """Убрать кавычки и пробелы, раскрыть ``~``."""
     value = str(text or "").strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
@@ -35,7 +35,7 @@ def _clean_path(text) -> str:
 def resolve_root(argv_path=None, clipboard=None, cwd=None) -> tuple[Path, str]:
     """Вернуть корень библиотеки и источник, откуда он взялся."""
     if argv_path is not None and str(argv_path).strip():
-        candidate = _clean_path(argv_path)
+        candidate = clean_path(argv_path)
         if candidate and os.path.isdir(candidate):
             return Path(os.path.abspath(candidate)), SOURCE_ARGUMENT
         raise RootError(f"папка не найдена: {argv_path}")
@@ -47,7 +47,7 @@ def resolve_root(argv_path=None, clipboard=None, cwd=None) -> tuple[Path, str]:
     except Exception:  # pyperclip падает, если буфер обмена недоступен
         copied = ""
 
-    candidate = _clean_path(copied)
+    candidate = clean_path(copied)
     if candidate and os.path.isdir(candidate):
         return Path(os.path.abspath(candidate)), SOURCE_CLIPBOARD
 
