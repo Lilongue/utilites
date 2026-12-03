@@ -16,17 +16,19 @@
 
 Один пользователь, Windows, без сервера; синхронизация между устройствами — после MVP.
 
-## Текущее состояние (02.12.2026)
+## Текущее состояние (03.12.2026)
 
 - Требования собраны (сессии 0–7): user stories и приоритеты — [USER-STORIES.md](USER-STORIES.md)
   (3 этапа), план этапа 1 — [IMPLEMENTATION-PLAN.md](../plans/IMPLEMENTATION-PLAN.md).
 - Пакет `booklibrary/` **заморожен** ([ADR-001](../adr/ADR-001_freeze_booklibrary_new_blib_adr.md),
   документация — `booklibrary/README.md`): код не удаляем, не развиваем, пакетом не ставим.
 - Новый пакет **`blib/`** (команда `blib`) воссоздаёт рабочую консольную часть замороженного
-  `booklibrary`. Готово — шаг 0.3: корень (аргумент / буфер / текущая папка), сбор каталога по
-  книжным расширениям, `library.log` (`id;name;patterns;path;author`, пути от корня,
-  экранирование — [ADR-002](../adr/ADR-002_library_log_escaping_adr.md)); `sanitizer` перенесён
-  в `blib`, тесты — `blib/tests/`. Дальше — шаг 0.4: REPL `calc`/`many`. База (`dbutils`,
+  `booklibrary`. Готово — шаги 0.3 и 0.4: корень (аргумент / буфер / текущая папка), сбор
+  каталога по книжным расширениям, `library.log` (`id;name;patterns;path;author`, пути от корня,
+  экранирование — [ADR-002](../adr/ADR-002_library_log_escaping_adr.md)), REPL `calc`/`many`
+  (порог 30 %, лимиты 5/4, отчёт `<корень>/logs/similar.log`, `--no-repl`; решения — в
+  докстрингах `blib/similar.py` и `blib/repl.py`); `sanitizer` перенесён в `blib`, тесты —
+  `blib/tests/`. Дальше — шаг 0.5: ручная проверка на реальной библиотеке. База (`dbutils`,
   `dbsave`) не переносится — пишется заново по требованиям.
 - Ветка `master` — исходное состояние, напрямую не трогаем; работа по `blib` — отдельная ветка
   от `master`, по ветке на шаг.
