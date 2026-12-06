@@ -1,5 +1,7 @@
 """Сценарии REPL: «ввод → вывод» с подставным вводом, выводом и буфером."""
 
+import os
+
 import pytest
 
 from blib.library import Book
@@ -124,7 +126,7 @@ def test_many_writes_similar_log(books, tmp_path):
     text = "\n".join(lines)
     assert "книг в папке: 2" in text
     assert "similar.log" in text
-    log = (tmp_path / "logs" / "similar.log").read_text(encoding="utf-8")
+    log = (tmp_path / "_logs" / "similar.log").read_text(encoding="utf-8")
     assert "Book One.pdf" in log
     assert "100%  Book One.pdf" in log
     assert "Zebra.pdf" in log
@@ -146,6 +148,102 @@ def test_many_with_missing_folder(books, tmp_path):
 
     assert code == 0
     assert "папка недоступна" in "\n".join(lines)
+
+
+def test_scan_uses_new_folder_by_default(books, tmp_path):
+    folder = tmp_path / "_new"
+    folder.mkdir()
+    (folder / "Book One.pdf").write_text("x", encoding="utf-8")
+    (folder / "Zebra.pdf").write_text("x", encoding="utf-8")
+    lines, out = _collector()
+
+    code = run(
+        books, tmp_path, paste=lambda: "", prompt=_Prompt("scan", "quit"), out=out
+    )
+
+    assert code == 0
+    text = "\n".join(lines)
+    assert f"scan: {folder} — книг: 2" in text
+    assert "уже есть: 1, похоже: 0, новое: 1" in text
+    assert "(тот же файл)" in text
+    assert "новое (1):" in text
+    assert "  Zebra.pdf" in text
+    assert f"отчёт: {tmp_path / '_logs' / 'new-books.log'}" in text
+    report = (tmp_path / "_logs" / "new-books.log").read_text(encoding="utf-8")
+    assert "## УЖЕ ЕСТЬ" in report
+    assert "## НОВЫЕ" in report
+    assert "Zebra.pdf" in report
+
+
+def test_scan_accepts_folder_argument(books, tmp_path):
+    folder = tmp_path / "new books"
+    sub = folder / "Sub"
+    sub.mkdir(parents=True)
+    (sub / "Zebra.pdf").write_text("x", encoding="utf-8")
+
+    def paste():
+        pytest.fail("scan не читает буфер обмена")
+
+    lines, out = _collector()
+
+    code = run(
+        books,
+        tmp_path,
+        paste=paste,
+        prompt=_Prompt(f'scan "{folder}"', "quit"),
+        out=out,
+    )
+
+    assert code == 0
+    text = "\n".join(lines)
+    assert "новое (1):" in text
+    assert os.path.join("Sub", "Zebra.pdf") in text
+
+
+def test_scan_without_new_folder_reports_hint(books, tmp_path):
+    lines, out = _collector()
+
+    code = run(
+        books, tmp_path, paste=lambda: "", prompt=_Prompt("scan", "quit"), out=out
+    )
+
+    assert code == 0
+    assert "укажите папку: scan <ПАПКА>" in "\n".join(lines)
+
+
+def test_scan_with_missing_folder(books, tmp_path):
+    lines, out = _collector()
+
+    run(
+        books,
+        tmp_path,
+        prompt=_Prompt(f"scan {tmp_path / 'missing'}", "quit"),
+        out=out,
+    )
+
+    assert "scan: папка не найдена" in "\n".join(lines)
+
+
+def test_scan_without_book_files(books, tmp_path):
+    folder = tmp_path / "_new"
+    folder.mkdir()
+    (folder / "cover.jpg").write_text("x", encoding="utf-8")
+    lines, out = _collector()
+
+    run(books, tmp_path, prompt=_Prompt("scan", "quit"), out=out)
+
+    assert "книжных файлов не найдено" in "\n".join(lines)
+
+
+def test_scan_empty_input_repeats_command_with_folder(books, tmp_path):
+    folder = tmp_path / "_new"
+    folder.mkdir()
+    (folder / "Zebra.pdf").write_text("x", encoding="utf-8")
+    lines, out = _collector()
+
+    run(books, tmp_path, prompt=_Prompt("scan", "", "quit"), out=out)
+
+    assert "\n".join(lines).count("новое (1):") == 2
 
 
 def test_empty_input_repeats_last_command(books, tmp_path):
@@ -185,7 +283,7 @@ def test_help_lists_commands(books, tmp_path):
     run(books, tmp_path, paste=lambda: "", prompt=_Prompt("help", "quit"), out=out)
 
     text = "\n".join(lines)
-    assert "calc" in text and "many" in text and "quit" in text
+    assert "calc" in text and "many" in text and "scan" in text and "quit" in text
 
 
 def test_quit_stops_the_loop(books, tmp_path):

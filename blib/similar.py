@@ -5,7 +5,7 @@
 
     score = 100 * совпавшие_паттерны_книги / max(длина_книги, длина_запроса)
 
-Решения шага 0.4 — местные, поэтому живут здесь, а не в отдельном ADR:
+Решения по похожести — местные, поэтому живут здесь:
 
 * сравнение без учёта регистра (``str.casefold``): имена на Windows
   регистронезависимы;
@@ -16,8 +16,9 @@
   общих слова — 28–42 % — уже осмысленно; книги ниже порога не показываем;
 * ``many`` смотрит только книжные расширения — тот же список, что при сборе
   каталога (старый брал все файлы, включая картинки и архивы);
-* ``similar.log`` пишется в подпапку ``logs`` корня библиотеки; формат блока —
-  как у старого ``runner.find_similar``.
+* ``similar.log`` пишется в служебную подпапку ``_logs`` корня библиотеки;
+  формат блока — как у старого ``runner.find_similar``. Служебные папки
+  начинаются с ``_`` и не обходятся при сборе каталога.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ from blib.names import is_book_file, patterns_for
 # Порог похожести: ниже него совпадение считается шумом (см. docstring модуля).
 DEFAULT_THRESHOLD = 30
 
-LOGS_DIR_NAME = "logs"
+LOGS_DIR_NAME = "_logs"
 SIMILAR_LOG_NAME = "similar.log"
 
 
@@ -49,6 +50,34 @@ def _folded(patterns: Iterable[str]) -> list[str]:
     return [pattern.casefold() for pattern in patterns]
 
 
+@dataclass(frozen=True)
+class PreparedBook:
+    """Книга и её паттерны в нижнем регистре — для повторных поисков."""
+
+    book: Book
+    patterns: tuple[str, ...]
+
+
+def prepare(books: Iterable[Book]) -> list[PreparedBook]:
+    """Свернуть паттерны каталога один раз (``str.casefold``).
+
+    Скан папки новинок ищет по всему каталогу для каждого файла; без этого
+    паттерны всех книг сворачивались бы заново на каждый файл.
+    """
+    return [
+        PreparedBook(book=book, patterns=tuple(_folded(book.patterns)))
+        for book in books
+    ]
+
+
+def _score(book_patterns: Sequence[str], query_patterns: Sequence[str]) -> int:
+    pat_len = max(len(book_patterns), len(query_patterns))
+    if pat_len == 0:
+        return 0
+    matches = sum(1 for pattern in book_patterns if pattern in query_patterns)
+    return int(100 * matches / pat_len)
+
+
 def similarity(book_patterns: Sequence[str], query_patterns: Sequence[str]) -> int:
     """Похожесть паттернов книги на паттерны запроса, 0–100.
 
@@ -56,13 +85,29 @@ def similarity(book_patterns: Sequence[str], query_patterns: Sequence[str]) -> i
     старого ``collector``), поэтому оценка несимметрична. Дубликаты паттернов
     книги считаются по отдельности — так же, как в старом коде.
     """
-    book = _folded(book_patterns)
-    query = _folded(query_patterns)
-    pat_len = max(len(book), len(query))
-    if pat_len == 0:
-        return 0
-    matches = sum(1 for pattern in book if pattern in query)
-    return int(100 * matches / pat_len)
+    return _score(_folded(book_patterns), _folded(query_patterns))
+
+
+def find_similar_prepared(
+    prepared: Sequence[PreparedBook],
+    filename: str,
+    *,
+    limit: int,
+    threshold: int = DEFAULT_THRESHOLD,
+) -> list[Match]:
+    """Как :func:`find_similar`, но по заранее свёрнутому каталогу."""
+    query = _folded(patterns_for(os.path.basename(str(filename))))
+    if not query:
+        return []
+    # Match создаётся только для книг выше порога: иначе на каталоге в 18 тысяч
+    # книг и папке в сотню файлов получаются миллионы лишних объектов.
+    matches = []
+    for item in prepared:
+        score = _score(item.patterns, query)
+        if score >= threshold:
+            matches.append(Match(book=item.book, score=score))
+    matches.sort(key=lambda match: match.score, reverse=True)
+    return matches[:limit]
 
 
 def find_similar(
@@ -79,15 +124,9 @@ def find_similar(
     отбрасываются книги ниже ``threshold``, затем сортировка по убыванию
     оценки; при равенстве сохраняется порядок каталога.
     """
-    query = patterns_for(os.path.basename(str(filename)))
-    if not query:
-        return []
-    matches = [
-        Match(book=book, score=similarity(book.patterns, query)) for book in books
-    ]
-    matches = [match for match in matches if match.score >= threshold]
-    matches.sort(key=lambda match: match.score, reverse=True)
-    return matches[:limit]
+    return find_similar_prepared(
+        prepare(books), filename, limit=limit, threshold=threshold
+    )
 
 
 def format_match(match: Match) -> str:
@@ -113,7 +152,7 @@ def scan_folder(path) -> list[str]:
 
 
 def similar_log_path(root) -> Path:
-    """Путь к ``similar.log``: подпапка ``logs`` в корне библиотеки."""
+    """Путь к ``similar.log``: служебная подпапка ``_logs`` в корне библиотеки."""
     return Path(root) / LOGS_DIR_NAME / SIMILAR_LOG_NAME
 
 

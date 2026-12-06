@@ -69,6 +69,17 @@ def test_library_log_is_not_collected(tree):
     assert all(book.name != "library.log" for book in collect_books(tree))
 
 
+def test_service_folders_are_skipped(tmp_path):
+    (tmp_path / "Books").mkdir()
+    (tmp_path / "Books" / "In Library.pdf").write_text("x", encoding="utf-8")
+    (tmp_path / "_new").mkdir()
+    (tmp_path / "_new" / "Fresh.pdf").write_text("x", encoding="utf-8")
+    (tmp_path / "_logs").mkdir()
+    (tmp_path / "_logs" / "report.pdf").write_text("x", encoding="utf-8")
+
+    assert [book.name for book in collect_books(tmp_path)] == ["In Library.pdf"]
+
+
 def test_extended_path_for_local_dir(tmp_path):
     result = extended_path(tmp_path)
 

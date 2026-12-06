@@ -6,7 +6,9 @@ from blib.library import Book
 from blib.similar import (
     Match,
     find_similar,
+    find_similar_prepared,
     format_match,
+    prepare,
     scan_folder,
     similar_log_path,
     similarity,
@@ -16,6 +18,19 @@ from blib.similar import (
 
 def _book(book_id, name, patterns, path=None):
     return Book(book_id, name, list(patterns), path or name, "")
+
+
+def test_prepared_search_matches_plain_search():
+    books = [
+        _book(1, "Book One.pdf", ["Book", "One"]),
+        _book(2, "Book Two.pdf", ["Book", "Two"]),
+        _book(3, "Cooking.pdf", ["Cooking"]),
+    ]
+
+    plain = find_similar(books, "Book One 1985.pdf", limit=5)
+    prepared = find_similar_prepared(prepare(books), "Book One 1985.pdf", limit=5)
+
+    assert prepared == plain
 
 
 def test_similarity_of_identical_patterns_is_100():
@@ -130,7 +145,7 @@ def test_scan_folder_missing_raises(tmp_path):
 
 
 def test_similar_log_path_is_under_logs(tmp_path):
-    assert similar_log_path(tmp_path) == tmp_path / "logs" / "similar.log"
+    assert similar_log_path(tmp_path) == tmp_path / "_logs" / "similar.log"
 
 
 def test_write_similar_log_format(tmp_path):
@@ -141,7 +156,7 @@ def test_write_similar_log_format(tmp_path):
         [("Book One.pdf", [Match(book=book, score=83)]), ("Zebra.pdf", [])],
     )
 
-    assert path == tmp_path / "logs" / "similar.log"
+    assert path == tmp_path / "_logs" / "similar.log"
     assert path.read_text(encoding="utf-8") == (
         "Book One.pdf\n"
         "--------------------\n"
