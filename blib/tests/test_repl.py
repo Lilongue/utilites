@@ -302,6 +302,95 @@ def test_help_lists_commands(books, tmp_path):
 
     text = "\n".join(lines)
     assert "calc" in text and "many" in text and "scan" in text and "quit" in text
+    assert "clean" in text
+
+
+def test_clean_dry_run_reports_without_renaming(books, tmp_path):
+    book = tmp_path / "Книга ★.fb2"
+    book.write_text("x", encoding="utf-8")
+    lines, out = _collector()
+
+    code = run(books, tmp_path, prompt=_Prompt("clean", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert code == 0
+    assert book.exists()  # ничего не переименовано
+    assert "к переименованию: 1" in text
+    assert "Книга.fb2" in text
+    assert "ничего не изменено" in text
+    report = next((tmp_path / "_logs").glob("rename_log_*.csv"))
+    csv_text = report.read_text(encoding="utf-8-sig")
+    assert "Книга ★.fb2" in csv_text
+    assert "Книга.fb2" in csv_text
+    assert "запланировано" in csv_text
+
+
+def test_clean_apply_renames_and_rebuilds_log(books, tmp_path):
+    book = tmp_path / "Книга ★.fb2"
+    book.write_text("x", encoding="utf-8")
+    lines, out = _collector()
+
+    run(books, tmp_path, prompt=_Prompt("clean apply", "y", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert not book.exists()
+    assert (tmp_path / "Книга.fb2").exists()
+    assert "переименовано: 1" in text
+    assert "library.log пересобран" in text
+    log = (tmp_path / "library.log").read_text(encoding="utf-8")
+    assert "Книга.fb2" in log
+    report = next((tmp_path / "_logs").glob("rename_log_*.csv"))
+    assert "ok" in report.read_text(encoding="utf-8-sig")
+
+
+def test_clean_apply_can_be_cancelled(books, tmp_path):
+    book = tmp_path / "Книга ★.fb2"
+    book.write_text("x", encoding="utf-8")
+    lines, out = _collector()
+
+    run(books, tmp_path, prompt=_Prompt("clean apply", "n", "quit"), out=out)
+
+    assert book.exists()
+    assert "отменено" in "\n".join(lines)
+    assert not (tmp_path / "_logs").exists()
+
+
+def test_clean_dirs_renames_folder_but_not_service_dir(books, tmp_path):
+    folder = tmp_path / "Плохая ★ папка"
+    folder.mkdir()
+    (folder / "x.pdf").write_text("x", encoding="utf-8")
+    service = tmp_path / "_new"
+    service.mkdir()
+    (service / "★.fb2").write_text("x", encoding="utf-8")
+    lines, out = _collector()
+
+    run(books, tmp_path, prompt=_Prompt("clean dirs apply", "y", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert not folder.exists()
+    assert (tmp_path / "Плохая папка" / "x.pdf").exists()
+    assert (service / "★.fb2").exists()  # служебную папку не трогали
+    assert "_new" in text
+    log = (tmp_path / "library.log").read_text(encoding="utf-8")
+    assert "Плохая папка" in log
+
+
+def test_clean_rejects_unknown_argument(books, tmp_path):
+    lines, out = _collector()
+
+    run(books, tmp_path, prompt=_Prompt("clean folder", "quit"), out=out)
+
+    assert "лишний аргумент" in "\n".join(lines)
+
+
+def test_help_explains_how_many_differs_from_scan(books, tmp_path):
+    lines, out = _collector()
+
+    run(books, tmp_path, paste=lambda: "", prompt=_Prompt("help", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert "подпапки не читаются" in text  # many смотрит только верхний уровень
+    assert "рекурсивно" in text  # scan идёт в подпапки
 
 
 def test_quit_stops_the_loop(books, tmp_path):

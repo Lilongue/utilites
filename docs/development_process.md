@@ -7,6 +7,15 @@
 [requirements/CONTEXT.md](requirements/CONTEXT.md), план — в
 [plans/IMPLEMENTATION-PLAN.md](plans/IMPLEMENTATION-PLAN.md).
 
+## 7 декабря 2026 г.
+
+* **Мелочи перед ручной проверкой.** Справка REPL объясняет разницу `many` и
+  `scan` (глубина обхода, пороги, отчёты); `sanitizer` не трогает служебные
+  имена — папки `_new`/`_logs` и скрытые файлы вроде маркера `.book`.
+* **Команда `clean` в REPL.** Очистка имён из REPL: сухой прогон, `dirs`,
+  `apply` с подтверждением; после `apply` каталог пересобирается, CSV-план —
+  в `_logs/rename_log_<дата>.csv`.
+
 ## 6 декабря 2026 г.
 
 * **Шаг 0.6: архивы и папки-книги.** Архивы (`zip`, `rar`, `7z`, `cbz`, `cbr`)
