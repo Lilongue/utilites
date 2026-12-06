@@ -43,8 +43,35 @@ def test_book_files_are_recursive_and_sorted(tmp_path):
     assert [relative for _, relative in book_files(tmp_path)] == [
         "A.FB2",
         "b.pdf",
+        os.path.join("sub", "archive.zip"),
         os.path.join("sub", "C.pdf"),
     ]
+
+
+def test_book_files_keeps_folder_book_as_one_item(tmp_path):
+    comic = tmp_path / "sub" / "Comic"
+    (comic / "nested").mkdir(parents=True)
+    (comic / ".book").write_text("", encoding="utf-8")
+    (comic / "01.jpg").write_text("x", encoding="utf-8")
+    (comic / "nested" / "Book.pdf").write_text("x", encoding="utf-8")
+
+    assert [relative for _, relative in book_files(tmp_path)] == [
+        os.path.join("sub", "Comic") + "/"
+    ]
+
+
+def test_folder_book_in_pile_is_new(books, tmp_path):
+    folder = tmp_path / "new"
+    comic = folder / "Carrie"
+    comic.mkdir(parents=True)
+    (comic / ".book").write_text("", encoding="utf-8")
+    (comic / "01.jpg").write_text("x", encoding="utf-8")
+
+    [verdict] = classify(books, tmp_path, folder)
+
+    assert verdict.relative == "Carrie/"
+    assert verdict.category == CATEGORY_NEW
+    assert verdict.matches == ()
 
 
 def test_exact_name_is_already(books, tmp_path):

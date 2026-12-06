@@ -10,6 +10,11 @@
 чертой (``\\;``, ``\\,``) и разэкранируются при чтении. Старые логи без
 экранирования читаются как раньше: последовательностей ``\\;`` и ``\\,``
 в путях Windows не бывает.
+
+Папка-книга отличается от файла по пути: путь папки-книги записывается с ``/``
+на конце (``Комиксы\\Carrie/``). Слэш выбран потому, что обратная косая черта
+перед разделителем полей выглядела бы как экранированный ``;``. У файлов путь
+на ``/`` не кончается, поэтому старые логи читаются без изменений.
 """
 
 from __future__ import annotations
@@ -20,6 +25,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 LOG_NAME = "library.log"
+
+# Вид книги: файл на диске или папка, помеченная ``.book`` (см. ADR-003).
+KIND_FILE = "file"
+KIND_FOLDER = "folder"
+
+# Признак папки-книги в поле пути: ``Комиксы\\Carrie/``.
+FOLDER_PATH_MARK = "/"
 
 _FIELD_SEP = ";"
 _PATTERN_SEP = ","
@@ -32,13 +44,19 @@ class LibraryFormatError(ValueError):
 
 @dataclass
 class Book:
-    """Книга каталога: имя файла, паттерны и путь относительно корня."""
+    """Книга каталога: имя, паттерны, путь относительно корня и вид.
+
+    ``kind`` — :data:`KIND_FILE` для файла или :data:`KIND_FOLDER` для
+    папки-книги. По умолчанию файл: так читаются старые логи и так книгу
+    строит сбор каталога.
+    """
 
     id: int
     name: str
     patterns: list[str] = field(default_factory=list)
     path: str = ""
     author: str = ""
+    kind: str = KIND_FILE
 
 
 def log_path(root) -> Path:
@@ -86,12 +104,15 @@ def _split_escaped(value: str, separator: str) -> list[str]:
 
 def serialize(book: Book) -> str:
     """Строка ``library.log`` для одной книги (без перевода строки)."""
+    path = book.path
+    if book.kind == KIND_FOLDER and not path.endswith(FOLDER_PATH_MARK):
+        path += FOLDER_PATH_MARK
     return _FIELD_SEP.join(
         (
             str(book.id),
             _escape(book.name),
             _PATTERN_SEP.join(_escape(pattern) for pattern in book.patterns),
-            _escape(book.path),
+            _escape(path),
             _escape(book.author),
         )
     )
@@ -122,12 +143,18 @@ def parse(line: str, line_no: int | None = None) -> Book:
             for pattern in _split_escaped(raw_patterns, _PATTERN_SEP)
         ]
     )
+    path = _unescape(raw_path)
+    kind = KIND_FILE
+    if path.endswith(FOLDER_PATH_MARK):
+        path = path[: -len(FOLDER_PATH_MARK)]
+        kind = KIND_FOLDER
     return Book(
         id=book_id,
         name=_unescape(raw_name),
         patterns=patterns,
-        path=_unescape(raw_path),
+        path=path,
         author=_unescape(raw_author),
+        kind=kind,
     )
 
 

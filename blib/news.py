@@ -15,8 +15,11 @@
   и ``blib.catalog`` их не обходит, поэтому книги из ``_new`` не попадают в
   каталог при его сборке;
 * обход рекурсивный: кипа приходит с подпапками;
-* отчёт — ``<корень>/_logs/new-books.log``: блок на файл (как ``similar.log``)
-  и секция «НОВЫЕ» со списком путей.
+* папка с маркером ``.book`` — одна находка: сравнивается её имя, а её
+  содержимое (страницы комикса, главы html-книги) не перебирается;
+* отчёт — ``<корень>/_logs/new-books.log``: блок на находку (как
+  ``similar.log``) и секция «НОВЫЕ» со списком путей; у папки-книги путь
+  кончается на ``/``.
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from blib.library import Book
-from blib.names import is_book_file
+from blib.names import has_folder_book_marker, is_book_file
 from blib.similar import (
     LOGS_DIR_NAME,
     Match,
@@ -87,13 +90,23 @@ def book_files(folder) -> list[tuple[Path, str]]:
 
     Порядок устойчивый: по пути относительно папки без учёта регистра.
     Не-книжные расширения пропускаются — тот же список, что при сборе
-    каталога.
+    каталога, включая архивы. Папка с маркером ``.book`` даёт одну запись:
+    путь относительно папки кончается на ``/``, внутрь не идём.
     """
     base = Path(folder)
     found: list[tuple[Path, str]] = []
-    for path in base.rglob("*"):
-        if path.is_file() and is_book_file(path.name):
-            found.append((path, str(path.relative_to(base))))
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames.sort(key=lambda name: (name.casefold(), name))
+        current = Path(dirpath)
+        if current != base and has_folder_book_marker(filenames):
+            relative = str(current.relative_to(base)) + "/"
+            found.append((current, relative))
+            dirnames[:] = []
+            continue
+        for name in sorted(filenames, key=lambda item: (item.casefold(), item)):
+            if is_book_file(name):
+                path = current / name
+                found.append((path, str(path.relative_to(base))))
     found.sort(key=lambda item: (item[1].casefold(), item[1]))
     return found
 

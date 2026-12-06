@@ -2,19 +2,31 @@
 
 Повторяет логику старого ``runner.collect_library``: корень обходится
 рекурсивно, каждый книжный файл становится книгой. В каталог попадают только
-книжные расширения, пути хранятся относительно корня, а обход отсортирован —
-поэтому id и порядок строк в ``library.log`` не зависят от порядка файловой
-системы. Служебные папки (например, ``_new`` и ``_logs``) начинаются с
-подчёркивания и в каталог не попадают: книги из ``_new`` — ещё не часть
-библиотеки, а отчёты в ``_logs`` книг не содержат.
+книжные расширения ``blib.names`` (включая архивы), пути хранятся относительно
+корня, а обход отсортирован — поэтому id и порядок строк в ``library.log`` не
+зависят от порядка файловой системы.
+
+Служебные папки (например, ``_new`` и ``_logs``) начинаются с подчёркивания и
+в каталог не попадают: книги из ``_new`` — ещё не часть библиотеки, а отчёты в
+``_logs`` книг не содержат.
+
+Папка, в которой лежит маркер ``.book``, — одна книга (``kind == "folder"``):
+владелец помечает так папки с комиксами, фотоальбомами или html-книгами.
+Внутрь такой папки обход не идёт: её содержимое — это и есть книга. Маркер в
+самом корне библиотеки ничего не меняет: корень — не книга.
 """
 
 from __future__ import annotations
 
 import os
 
-from blib.library import Book
-from blib.names import is_book_file, patterns_for
+from blib.library import KIND_FOLDER, Book
+from blib.names import (
+    has_folder_book_marker,
+    is_book_file,
+    patterns_for,
+    patterns_for_folder,
+)
 
 
 def extended_path(path) -> str:
@@ -36,7 +48,8 @@ def collect_books(root) -> list[Book]:
     """Собрать книги из корня библиотеки.
 
     Возвращает список :class:`Book` с id по порядку обхода и путями
-    относительно ``root``.
+    относительно ``root``. Папка с маркером ``.book`` даёт одну книгу и
+    дальше не обходится.
     """
     walk_root = extended_path(root)
     books: list[Book] = []
@@ -45,6 +58,24 @@ def collect_books(root) -> list[Book]:
         # Служебные папки (``_new``, ``_logs``) — не часть каталога книг.
         dirnames[:] = [name for name in dirnames if not name.startswith("_")]
         dirnames.sort(key=_sort_key)
+
+        relative_dir = os.path.relpath(dirpath, walk_root)
+        if relative_dir != "." and has_folder_book_marker(filenames):
+            name = os.path.basename(dirpath)
+            books.append(
+                Book(
+                    id=len(books) + 1,
+                    name=name,
+                    patterns=patterns_for_folder(name),
+                    path=relative_dir,
+                    author="",
+                    kind=KIND_FOLDER,
+                )
+            )
+            # Содержимое папки-книги — её страницы и главы, а не отдельные книги.
+            dirnames[:] = []
+            continue
+
         for name in sorted(filenames, key=_sort_key):
             if not is_book_file(name):
                 continue

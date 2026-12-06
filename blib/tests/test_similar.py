@@ -2,7 +2,7 @@
 
 import pytest
 
-from blib.library import Book
+from blib.library import KIND_FOLDER, Book
 from blib.similar import (
     Match,
     find_similar,
@@ -131,12 +131,37 @@ def test_format_match():
     assert format_match(match) == " 83%  Book One.pdf  [dir\\Book One.pdf]"
 
 
+def test_format_match_marks_folder_book():
+    book = Book(1, "Carrie", ["Carrie"], "Комиксы\\Carrie", "", KIND_FOLDER)
+    match = Match(book=book, score=100)
+
+    assert format_match(match) == "100%  Carrie  [Комиксы\\Carrie/]"
+
+
+def test_find_similar_accepts_folder_name_with_marker():
+    books = [_book(1, "Carrie", ["Carrie"], "Комиксы\\Carrie")]
+
+    matches = find_similar(books, "Carrie/", limit=5)
+
+    assert [match.book.name for match in matches] == ["Carrie"]
+    assert matches[0].score == 100
+
+
 def test_scan_folder_keeps_only_book_files(tmp_path):
     for name in ("b.PDF", "A.pdf", "cover.jpg", "archive.zip", "notes.txt"):
         (tmp_path / name).write_text("x", encoding="utf-8")
     (tmp_path / "dir.pdf").mkdir()
 
-    assert scan_folder(tmp_path) == ["A.pdf", "b.PDF", "notes.txt"]
+    assert scan_folder(tmp_path) == ["A.pdf", "archive.zip", "b.PDF", "notes.txt"]
+
+
+def test_scan_folder_returns_folder_book_as_item(tmp_path):
+    comic = tmp_path / "Comic"
+    comic.mkdir()
+    (comic / ".book").write_text("", encoding="utf-8")
+    (comic / "01.jpg").write_text("x", encoding="utf-8")
+
+    assert scan_folder(tmp_path) == ["Comic/"]
 
 
 def test_scan_folder_missing_raises(tmp_path):
