@@ -14,8 +14,10 @@
   отбрасывает ``patterns_for``, как при сборе каталога;
 * порог 30 %: одно общее слово (год, «guide») даёт 16–25 % — это шум, два
   общих слова — 28–42 % — уже осмысленно; книги ниже порога не показываем;
-* ``many`` смотрит только книжные расширения — тот же список, что при сборе
-  каталога (старый брал все файлы, включая картинки и архивы);
+* ``many`` и ``scan`` берут только книжные расширения — тот же список, что при
+  сборе каталога, включая архивы (старый код брал все файлы, включая картинки);
+* папка с маркером ``.book`` сравнивается по имени папки: это одна книга, а не
+  её страницы; на конце имени стоит ``/``, чтобы в отчёте было видно папку;
 * ``similar.log`` пишется в служебную подпапку ``_logs`` корня библиотеки;
   формат блока — как у старого ``runner.find_similar``. Служебные папки
   начинаются с ``_`` и не обходятся при сборе каталога.
@@ -28,8 +30,8 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from blib.library import Book
-from blib.names import is_book_file, patterns_for
+from blib.library import KIND_FOLDER, Book
+from blib.names import is_book_file, is_folder_book, patterns_for
 
 # Порог похожести: ниже него совпадение считается шумом (см. docstring модуля).
 DEFAULT_THRESHOLD = 30
@@ -88,6 +90,12 @@ def similarity(book_patterns: Sequence[str], query_patterns: Sequence[str]) -> i
     return _score(_folded(book_patterns), _folded(query_patterns))
 
 
+def _basename(name: str) -> str:
+    """Имя без папок; у папки-книги отбрасывается маркер ``/`` на конце."""
+    text = str(name)
+    return os.path.basename(text.rstrip("/\\"))
+
+
 def find_similar_prepared(
     prepared: Sequence[PreparedBook],
     filename: str,
@@ -96,7 +104,7 @@ def find_similar_prepared(
     threshold: int = DEFAULT_THRESHOLD,
 ) -> list[Match]:
     """Как :func:`find_similar`, но по заранее свёрнутому каталогу."""
-    query = _folded(patterns_for(os.path.basename(str(filename))))
+    query = _folded(patterns_for(_basename(filename)))
     if not query:
         return []
     # Match создаётся только для книг выше порога: иначе на каталоге в 18 тысяч
@@ -130,25 +138,33 @@ def find_similar(
 
 
 def format_match(match: Match) -> str:
-    """Строка результата: оценка, имя файла, путь от корня."""
-    return f"{match.score:>3}%  {match.book.name}  [{match.book.path}]"
+    """Строка результата: оценка, имя книги, путь от корня.
+
+    У папки-книги путь печатается с ``/`` на конце — так же, как в
+    ``library.log``: видно, что это папка, а не файл.
+    """
+    path = match.book.path
+    if match.book.kind == KIND_FOLDER and not path.endswith("/"):
+        path += "/"
+    return f"{match.score:>3}%  {match.book.name}  [{path}]"
 
 
 def scan_folder(path) -> list[str]:
     """Книжные файлы папки без рекурсии, в устойчивом порядке.
 
     Старый ``collector.get_filenames`` брал все файлы; здесь тот же список
-    книжных расширений, что и при сборе каталога.
+    книжных расширений, что и при сборе каталога, включая архивы. Папки с
+    маркером ``.book`` возвращаются как одна книга — имя с ``/`` на конце.
     """
     folder = Path(path)
-    return sorted(
-        (
-            entry.name
-            for entry in folder.iterdir()
-            if entry.is_file() and is_book_file(entry.name)
-        ),
-        key=lambda name: (name.casefold(), name),
-    )
+    names: list[str] = []
+    for entry in folder.iterdir():
+        if entry.is_file():
+            if is_book_file(entry.name):
+                names.append(entry.name)
+        elif entry.is_dir() and is_folder_book(entry):
+            names.append(entry.name + "/")
+    return sorted(names, key=lambda name: (name.casefold(), name))
 
 
 def similar_log_path(root) -> Path:

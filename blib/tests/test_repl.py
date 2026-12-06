@@ -124,14 +124,14 @@ def test_many_writes_similar_log(books, tmp_path):
     run(books, tmp_path, paste=lambda: str(folder), prompt=_Prompt("many", "quit"), out=out)
 
     text = "\n".join(lines)
-    assert "книг в папке: 2" in text
+    assert "книг в папке: 3" in text
     assert "similar.log" in text
     log = (tmp_path / "_logs" / "similar.log").read_text(encoding="utf-8")
     assert "Book One.pdf" in log
     assert "100%  Book One.pdf" in log
     assert "Zebra.pdf" in log
     assert "cover.jpg" not in log
-    assert "archive.zip" not in log
+    assert "archive.zip" in log
     assert "(нет совпадений выше порога)" in log
 
 
@@ -233,6 +233,24 @@ def test_scan_without_book_files(books, tmp_path):
     run(books, tmp_path, prompt=_Prompt("scan", "quit"), out=out)
 
     assert "книжных файлов не найдено" in "\n".join(lines)
+
+
+def test_scan_sees_folder_book_as_one_item(books, tmp_path):
+    comic = tmp_path / "_new" / "Carrie"
+    comic.mkdir(parents=True)
+    (comic / ".book").write_text("", encoding="utf-8")
+    (comic / "01.jpg").write_text("x", encoding="utf-8")
+    (comic / "02.jpg").write_text("x", encoding="utf-8")
+    lines, out = _collector()
+
+    run(books, tmp_path, prompt=_Prompt("scan", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert "книг: 1" in text
+    assert "новое (1):" in text
+    assert "  Carrie/" in text
+    report = (tmp_path / "_logs" / "new-books.log").read_text(encoding="utf-8")
+    assert "Carrie/" in report
 
 
 def test_scan_empty_input_repeats_command_with_folder(books, tmp_path):

@@ -1,6 +1,7 @@
 import pytest
 
 from blib.library import (
+    KIND_FOLDER,
     Book,
     LibraryFormatError,
     load_log,
@@ -114,3 +115,16 @@ def test_serialize_and_parse_are_inverse():
     book = Book(7, "A;B,C.pdf", ["A;B", "C"], r"x\y;z,w.pdf", "Автор; Псевдоним")
 
     assert parse(serialize(book), line_no=1) == book
+
+
+def test_folder_book_roundtrip_through_log(tmp_path):
+    book = Book(1, "Carrie", ["Carrie"], r"Комиксы\Carrie", "", KIND_FOLDER)
+
+    path = save_log(tmp_path, [book])
+
+    assert path.read_text(encoding="utf-8") == "1;Carrie;Carrie;Комиксы\\Carrie/;\n"
+    assert load_log(tmp_path) == [book]
+
+
+def test_legacy_line_has_file_kind():
+    assert parse("1;A.pdf;A;a.pdf;", line_no=1).kind == "file"
