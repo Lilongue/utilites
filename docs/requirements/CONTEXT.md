@@ -28,7 +28,8 @@
   (`id;name;patterns;path;author`, пути от корня, экранирование — [ADR-002](../adr/ADR-002_library_log_escaping_adr.md)),
   REPL `calc`/`many` (порог 30 %, лимиты 5/4, отчёт `<корень>/_logs/similar.log`, `--no-repl`;
   решения — в докстрингах `blib/similar.py` и `blib/repl.py`), `scan` папки новинок
-  (`<корень>/_new`, отчёт `_logs/new-books.log`), папки-книги по маркеру `.book` и архивы как
+  (`<корень>/_new`, отчёт `_logs/new-books.log`), `clean` — очистка имён из REPL (отчёт
+  `_logs/rename_log_<дата>.csv`, после `apply` каталог пересобирается), папки-книги по маркеру `.book` и архивы как
   книги ([ADR-003](../adr/ADR-003_folder_book_marker_adr.md)); `sanitizer` перенесён в `blib`,
   тесты — `blib/tests/`. Дальше — ручная проверка на реальной библиотеке и этап 1 (база).
   База (`dbutils`, `dbsave`) не переносится — пишется заново по требованиям.

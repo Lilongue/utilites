@@ -1,4 +1,4 @@
-"""REPL: ``calc``, ``many``, ``scan``, ``help``, ``quit``.
+"""REPL: ``calc``, ``many``, ``scan``, ``clean``, ``help``, ``quit``.
 
 Повторяет цикл ``runner.execute_commands`` замороженного ``booklibrary``:
 команда вводится в консоли, имя файла или папка берётся из буфера обмена,
@@ -7,8 +7,16 @@
 настоящей консоли и буфера обмена.
 
 ``scan`` отличается от ``many``: папку можно передать прямо в команде, а по
-умолчанию проверяется служебная папка ``<корень>/_new``; результат — вердикт
-по каждому файлу («уже есть», «похоже», «новое») и отчёт в ``_logs``.
+умолчанию проверяется служебная папка ``<корень>/_new``; обход рекурсивный (с
+подпапками), результат — вердикт по каждому файлу («уже есть», «похоже»,
+«новое») и отчёт в ``_logs``. ``many`` смотрит только файлы верхнего уровня
+папки и показывает в консоли лишь счётчик — полный список в ``similar.log``.
+
+``clean`` — та же очистка имён, что в ``blib.sanitizer``, но из REPL и только
+по корню библиотеки: без ``apply`` — сухой прогон, с ``apply`` — переименование
+после подтверждения. Служебные имена (``_new``, ``_logs``, ``.book``) не
+трогаются, а после переименования каталог пересобирается, чтобы ``calc`` и
+``scan`` видели новые пути.
 """
 
 from __future__ import annotations
@@ -18,8 +26,9 @@ from collections.abc import Callable, Sequence
 
 import pyperclip
 
-from blib import news
-from blib.library import Book
+from blib import news, sanitizer
+from blib.catalog import collect_books
+from blib.library import Book, save_log
 from blib.root import clean_path
 from blib.similar import (
     DEFAULT_THRESHOLD,
@@ -34,12 +43,21 @@ from blib.similar import (
 CALC_LIMIT = 5
 MANY_LIMIT = 4
 
+# Сколько примеров переименований показывать в консоли (полный план — в CSV).
+CLEAN_SHOW = 20
+
 PROMPT = "blib> "
 HELP_TEXT = """\
 calc — сравнить имя файла из буфера обмена с каталогом;
-many — сравнить книги папки из буфера обмена, отчёт в _logs/similar.log;
-scan [ПАПКА] — проверить папку новинок (по умолчанию <корень>/_new), отчёт в
-               _logs/new-books.log;
+many — для каждой книги папки из буфера обмена показать похожие книги
+       каталога (порог 30 %, до 4 на файл); подпапки не читаются, в консоли —
+       только счётчик, полный отчёт — в _logs/similar.log;
+scan [ПАПКА] — разобрать папку новинок рекурсивно (с подпапками) на «уже есть»
+       (от 90 %), «похоже» (50–89 %) и «новое»; по умолчанию <корень>/_new,
+       отчёт — в _logs/new-books.log;
+clean [dirs] [apply] — почистить имена в корне библиотеки: без apply — сухой
+       прогон, с apply — переименовать (спросит подтверждение); dirs — вместе
+       с папками; отчёт — в _logs/rename_log_<дата>.csv;
 help — эта справка;
 quit — выход."""
 
@@ -166,6 +184,116 @@ def _run_scan(
         out(line)
 
 
+def _parse_clean(argument: str) -> tuple[bool, bool] | None:
+    """Флаги ``dirs`` и ``apply`` команды ``clean``; ``None`` — лишний токен."""
+    dirs = apply = False
+    for token in argument.split():
+        word = token.lower()
+        if word == "dirs":
+            dirs = True
+        elif word == "apply":
+            apply = True
+        else:
+            return None
+    return dirs, apply
+
+
+def _clean_examples(plan: Sequence[tuple[str, str, bool]]) -> list[str]:
+    """Примеры плана: не больше :data:`CLEAN_SHOW` объектов."""
+    lines: list[str] = []
+    for old_path, new_path, is_dir in plan[:CLEAN_SHOW]:
+        mark = "[папка]" if is_dir else "[файл]"
+        lines.append(f"  {mark} {os.path.basename(old_path)}")
+        lines.append(f"       -> {os.path.basename(new_path)}")
+    return lines
+
+
+def _run_clean(
+    root,
+    argument: str,
+    prompt: Callable[[str], str],
+    out: Callable[[str], None],
+) -> list[Book] | None:
+    """``clean [dirs] [apply]``: очистка имён корня библиотеки.
+
+    Без ``apply`` — сухой прогон: пишет CSV-план и ничего не меняет. С
+    ``apply`` спрашивает подтверждение, переименовывает и пересобирает
+    ``library.log``; возвращает новый каталог для следующих команд (``None``,
+    если ничего не менялось).
+    """
+    flags = _parse_clean(argument)
+    if flags is None:
+        out("clean: лишний аргумент; можно: clean [dirs] [apply].")
+        return None
+    dirs, apply = flags
+
+    plan, _, total, skipped = sanitizer.build_plan(os.fspath(root), dirs)
+    out(f"clean: {root} — объектов: {total}, к переименованию: {len(plan)}")
+    if skipped:
+        shown = ", ".join(
+            os.path.relpath(path, os.fspath(root)) for path in skipped[:5]
+        )
+        more = f" и ещё {len(skipped) - 5}" if len(skipped) > 5 else ""
+        out(f"служебные имена: {len(skipped)} — не трогаем: {shown}{more}")
+    if not plan:
+        out("clean: переименовывать нечего.")
+        return None
+
+    for line in _clean_examples(plan):
+        out(line)
+    if len(plan) > CLEAN_SHOW:
+        out(f"  …и ещё {len(plan) - CLEAN_SHOW} — полный список в отчёте")
+
+    if not apply:
+        try:
+            path = sanitizer.write_plan_log(
+                sanitizer.default_log_path(root), plan
+            )
+        except OSError as error:
+            out(f"clean: не удалось записать отчёт: {error}")
+        else:
+            out(f"отчёт: {path}")
+        out("сухой прогон: ничего не изменено; переименовать — clean apply")
+        return None
+
+    try:
+        answer = prompt(f"Переименовать, объектов {len(plan)}? [y/N] ")
+    except (EOFError, KeyboardInterrupt):
+        out("")
+        out("clean: отменено, ничего не изменено.")
+        return None
+    if answer.strip().lower() not in ("y", "yes", "д", "да"):
+        out("clean: отменено, ничего не изменено.")
+        return None
+
+    done, failed = sanitizer.apply_plan(plan)
+    statuses = {old_path: "ok" for old_path, _ in done}
+    statuses.update(
+        {old_path: f"ошибка: {error}" for old_path, _, error in failed}
+    )
+    try:
+        path = sanitizer.write_plan_log(
+            sanitizer.default_log_path(root), plan, statuses
+        )
+    except OSError as error:
+        out(f"clean: не удалось записать отчёт: {error}")
+    else:
+        out(f"отчёт: {path}")
+
+    out(f"clean: переименовано: {len(done)}, ошибок: {len(failed)}")
+    for old_path, new_path, error in failed[:CLEAN_SHOW]:
+        out(f"  ОШИБКА: {old_path} -> {new_path}: {error}")
+
+    try:
+        books = collect_books(root)
+        save_log(root, books)
+    except OSError as error:
+        out(f"clean: не удалось пересобрать library.log: {error}")
+        return None
+    out(f"library.log пересобран: книг {len(books)}")
+    return books
+
+
 def run(
     books: Sequence[Book],
     root,
@@ -184,7 +312,7 @@ def run(
     prompt = input if prompt is None else prompt
     out = print if out is None else out
 
-    out("Введите команду: calc, many, scan, help или quit.")
+    out("Введите команду: calc, many, scan, clean, help или quit.")
     last_command: str | None = None
     while True:
         try:
@@ -229,5 +357,11 @@ def run(
                 already_threshold=scan_already,
                 similar_threshold=scan_similar,
             )
+            continue
+        if name == "clean":
+            last_command = line
+            updated = _run_clean(root, argument, prompt, out)
+            if updated is not None:
+                books = updated
             continue
         out(f"Неизвестная команда: {line!r}. Введите help.")

@@ -18,6 +18,11 @@ sanitizer.py — очистка имён файлов (и опционально
     поэтому она заменяется пробелом
   - повторные пробелы схлопываются, хвостовые разделители срезаются
 
+Что не трогаем:
+  - служебные имена: папки с «_» (_new, _logs) и скрытые файлы/папки с точкой
+    (маркер папки-книги .book). Их не обходит и blib.catalog — это не части
+    библиотеки; переименование сломало бы служебные папки и папки-книги.
+
 Режимы:
   По умолчанию — СУХОЙ ПРОГОН (dry-run): ничего не переименовывает,
   только пишет CSV-лог и статистику.
@@ -40,6 +45,9 @@ from datetime import datetime
 # --- настройки -------------------------------------------------------------
 
 KEEP_PUNCT = set("-_.,!()[]&'№+=~#@%^«»„“”‘’")
+
+# Служебная папка для отчётов — там же, где similar.log и new-books.log.
+LOGS_DIR_NAME = '_logs'
 
 # типографские апострофы/кавычки -> ближайшие простые аналоги
 QUOTE_MAP = {
@@ -125,23 +133,55 @@ def clean_filename(filename: str) -> str:
 
 # --- обход и план переименований -------------------------------------------
 
-def iter_paths(root: str, include_dirs: bool):
+# Служебные имена не трогаем: папки с «_» (_new, _logs — их не обходит и
+# blib.catalog) и скрытые файлы/папки с точкой (маркер папки-книги .book,
+# ADR-003). Иначе --apply --dirs переименовал бы _new в new, а .book в book.
+SERVICE_PREFIXES = ("_", ".")
+
+
+def is_service_name(name: str) -> bool:
+    """Служебное имя: папка ``_...`` или скрытый файл ``.name``."""
+    return name.startswith(SERVICE_PREFIXES)
+
+
+def collect_paths(root: str, include_dirs: bool):
+    """Объекты библиотеки для очистки и пропущенные служебные имена.
+
+    Возвращает ``(items, skipped)``: список пар ``(путь, это_папка)`` и пути
+    служебных имён. Служебные имена не обходятся — ни сами, ни их содержимое.
+    """
+    items: list[tuple[str, bool]] = []
+    skipped: list[str] = []
     for dirpath, dirnames, filenames in os.walk(root):
-        for fn in filenames:
-            yield os.path.join(dirpath, fn), False
+        for name in dirnames:
+            if is_service_name(name):
+                skipped.append(os.path.join(dirpath, name))
+        dirnames[:] = [name for name in dirnames if not is_service_name(name)]
+        for name in filenames:
+            path = os.path.join(dirpath, name)
+            if is_service_name(name):
+                skipped.append(path)
+                continue
+            items.append((path, False))
         if include_dirs:
-            for dn in dirnames:
-                yield os.path.join(dirpath, dn), True
+            for name in dirnames:
+                items.append((os.path.join(dirpath, name), True))
+    return items, skipped
 
 
 def build_plan(root: str, include_dirs: bool):
+    """План переименований, счётчики и пропущенные служебные имена.
+
+    Возвращает ``(plan, unchanged, total, skipped)``: список
+    ``(старый путь, новый путь, это_папка)``, число объектов без изменений,
+    всего объектов и пути служебных имён, которые не трогали.
+    """
     plan = []          # (old_path, new_path, is_dir)
-    errors = []        # (path, error)
     unchanged = 0
     total = 0
 
     # сначала файлы, потом папки (папки — от глубоких к корневым при переименовании)
-    items = list(iter_paths(root, include_dirs))
+    items, skipped = collect_paths(root, include_dirs)
 
     for old_path, is_dir in items:
         total += 1
@@ -178,7 +218,7 @@ def build_plan(root: str, include_dirs: bool):
 
     # папки переименовываем после файлов, от более глубоких к менее глубоким
     plan.sort(key=lambda p: (p[2], -p[0].count(os.sep)))
-    return plan, unchanged, total, errors
+    return plan, unchanged, total, skipped
 
 # --- применение -------------------------------------------------------------
 
@@ -209,6 +249,31 @@ def apply_plan(plan):
                 pass
     return done, failed
 
+# --- отчёт -------------------------------------------------------------------
+
+def write_plan_log(path, plan, statuses=None):
+    """Записать CSV плана переименований и вернуть путь.
+
+    ``statuses`` — словарь «старый путь → статус» после применения; без него
+    все строки помечаются «запланировано». Родительский каталог создаётся.
+    """
+    parent = os.path.dirname(os.path.abspath(os.fspath(path)))
+    os.makedirs(parent, exist_ok=True)
+    with open(path, 'w', newline='', encoding='utf-8-sig') as f:
+        w = csv.writer(f, delimiter=';')
+        w.writerow(['старое_имя', 'новое_имя', 'тип', 'статус'])
+        for old_path, new_path, is_dir in plan:
+            status = 'запланировано' if statuses is None else statuses.get(old_path, '')
+            w.writerow([old_path, new_path, 'папка' if is_dir else 'файл', status])
+    return path
+
+
+def default_log_path(root):
+    """Путь CSV-лога по умолчанию: ``<корень>/_logs/rename_log_<дата>.csv``."""
+    return os.path.join(
+        os.fspath(root), LOGS_DIR_NAME,
+        f'rename_log_{datetime.now():%Y%m%d_%H%M%S}.csv')
+
 # --- main -------------------------------------------------------------------
 
 def main():
@@ -216,7 +281,7 @@ def main():
     ap.add_argument('root', help='корневая папка библиотеки')
     ap.add_argument('--apply', action='store_true', help='реально переименовать (по умолчанию — сухой прогон)')
     ap.add_argument('--dirs', action='store_true', help='очищать также имена папок')
-    ap.add_argument('--log', default=None, help='путь к CSV-логу (по умолчанию rename_log_<дата>.csv рядом со скриптом)')
+    ap.add_argument('--log', default=None, help='путь к CSV-логу (по умолчанию <корень>/_logs/rename_log_<дата>.csv)')
     args = ap.parse_args()
 
     root = os.path.abspath(args.root)
@@ -224,23 +289,28 @@ def main():
         print(f'Ошибка: папка не найдена: {root}')
         sys.exit(1)
 
-    log_path = args.log or os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        f'rename_log_{datetime.now():%Y%m%d_%H%M%S}.csv')
+    log_path = args.log or default_log_path(root)
 
-    plan, unchanged, total, errors = build_plan(root, args.dirs)
+    plan, unchanged, total, skipped = build_plan(root, args.dirs)
 
-    with open(log_path, 'w', newline='', encoding='utf-8-sig') as f:
-        w = csv.writer(f, delimiter=';')
-        w.writerow(['старое_имя', 'новое_имя', 'тип', 'статус'])
-        for old_path, new_path, is_dir in plan:
-            w.writerow([old_path, new_path, 'папка' if is_dir else 'файл',
-                        'запланировано' if not args.apply else ''])
+    done, failed = [], []
+    if args.apply and plan:
+        done, failed = apply_plan(plan)
+        statuses = {old_path: 'ok' for old_path, _ in done}
+        statuses.update(
+            {old_path: f'ошибка: {error}' for old_path, _, error in failed})
+    else:
+        statuses = None
+    write_plan_log(log_path, plan, statuses)
 
     print(f'Корень:            {root}')
     print(f'Всего объектов:    {total}')
     print(f'Без изменений:     {unchanged}')
     print(f'К переименованию:  {len(plan)}')
+    if skipped:
+        shown = ', '.join(os.path.relpath(path, root) for path in skipped[:5])
+        more = f' и ещё {len(skipped) - 5}' if len(skipped) > 5 else ''
+        print(f'Служебные имена:   {len(skipped)} — не трогаем: {shown}{more}')
     print(f'Лог:               {log_path}')
     print(f'Режим:             {"ПЕРЕИМЕНОВАНИЕ" if args.apply else "СУХОЙ ПРОГОН (ничего не изменено)"}')
 
@@ -251,18 +321,9 @@ def main():
             print(f'  {mark} {os.path.basename(old_path)}\n       -> {os.path.basename(new_path)}')
 
     if args.apply and plan:
-        done, failed = apply_plan(plan)
         print(f'\nПереименовано: {len(done)}, ошибок: {len(failed)}')
-        # допишем статусы в лог
-        status = {o: 'ok' for o, _ in done}
-        for o, n, e in failed:
-            status[o] = f'ошибка: {e}'
-        with open(log_path, 'a', newline='', encoding='utf-8-sig') as f:
-            w = csv.writer(f, delimiter=';')
-            for old_path, new_path, is_dir in plan:
-                pass  # статусы уже записаны выше; при необходимости — отдельный лог
-        for o, n, e in failed[:20]:
-            print(f'  ОШИБКА: {o} -> {n}: {e}')
+        for old_path, new_path, error in failed[:20]:
+            print(f'  ОШИБКА: {old_path} -> {new_path}: {error}')
 
 
 if __name__ == '__main__':
