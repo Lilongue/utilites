@@ -50,10 +50,10 @@ PROMPT = "blib> "
 HELP_TEXT = """\
 calc — сравнить имя файла из буфера обмена с каталогом;
 many — для каждой книги папки из буфера обмена показать похожие книги
-       каталога (порог 30 %, до 4 на файл); подпапки не читаются, в консоли —
+       каталога (порог 60 %, до 4 на файл); подпапки не читаются, в консоли —
        только счётчик, полный отчёт — в _logs/similar.log;
 scan [ПАПКА] — разобрать папку новинок рекурсивно (с подпапками) на «уже есть»
-       (от 90 %), «похоже» (50–89 %) и «новое»; по умолчанию <корень>/_new,
+       (от 90 %), «похоже» (60–89 %) и «новое»; по умолчанию <корень>/_new,
        отчёт — в _logs/new-books.log;
 clean [dirs] [apply] — почистить имена в корне библиотеки: без apply — сухой
        прогон, с apply — переименовать (спросит подтверждение); dirs — вместе
@@ -227,8 +227,10 @@ def _run_clean(
         return None
     dirs, apply = flags
 
-    plan, _, total, skipped = sanitizer.build_plan(os.fspath(root), dirs)
+    plan, _, total, skipped, folder_books = sanitizer.build_plan(os.fspath(root), dirs)
     out(f"clean: {root} — объектов: {total}, к переименованию: {len(plan)}")
+    if folder_books:
+        out(f"папки-книги: {len(folder_books)} — содержимое не трогаем")
     if skipped:
         shown = ", ".join(
             os.path.relpath(path, os.fspath(root)) for path in skipped[:5]

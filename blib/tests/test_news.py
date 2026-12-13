@@ -142,9 +142,11 @@ def test_thresholds_already_similar_new(books, tmp_path):
 
 
 def test_similar_threshold_boundary(books, tmp_path):
+    """Порог «похоже» — 60 %: 50 % уже «новое», 66 % — ещё «похоже»."""
     folder = tmp_path / "new"
     folder.mkdir()
     (folder / "Book.pdf").write_text("x", encoding="utf-8")
+    (folder / "Book One Extra.pdf").write_text("x", encoding="utf-8")
     (folder / "Book Extra Extra Extra.pdf").write_text("x", encoding="utf-8")
 
     verdicts = {
@@ -152,8 +154,9 @@ def test_similar_threshold_boundary(books, tmp_path):
         for verdict in classify(books, tmp_path, folder)
     }
 
-    assert verdicts["Book.pdf"].category == CATEGORY_SIMILAR
-    assert verdicts["Book.pdf"].matches[0].score == 50
+    assert verdicts["Book.pdf"].category == CATEGORY_NEW
+    assert verdicts["Book.pdf"].matches == ()
+    assert verdicts["Book One Extra.pdf"].category == CATEGORY_SIMILAR
     assert verdicts["Book Extra Extra Extra.pdf"].category == CATEGORY_NEW
 
 

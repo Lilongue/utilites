@@ -61,9 +61,21 @@ def test_find_similar_orders_by_score():
         _book(3, "Cooking.pdf", ["Cooking"]),
     ]
 
-    matches = find_similar(books, "Book One.pdf", limit=5)
+    matches = find_similar(books, "Book One.pdf", limit=5, threshold=30)
 
     assert [(match.score, match.book.id) for match in matches] == [(100, 1), (50, 2)]
+
+
+def test_default_threshold_cuts_single_common_word():
+    """Одно общее слово из двух (50 %) — ниже порога 60 %: это шум."""
+    books = [
+        _book(1, "Book One.pdf", ["Book", "One"]),
+        _book(2, "Book Two.pdf", ["Book", "Two"]),
+    ]
+
+    matches = find_similar(books, "Book One.pdf", limit=5)
+
+    assert [match.book.id for match in matches] == [1]
 
 
 def test_find_similar_skips_extension_in_query():
@@ -105,7 +117,7 @@ def test_find_similar_limit():
         _book(2, "Book Two.pdf", ["Book", "Two"]),
     ]
 
-    assert len(find_similar(books, "Book.pdf", limit=1)) == 1
+    assert len(find_similar(books, "Book.pdf", limit=1, threshold=30)) == 1
 
 
 def test_find_similar_keeps_catalog_order_on_equal_scores():
@@ -114,7 +126,7 @@ def test_find_similar_keeps_catalog_order_on_equal_scores():
         _book(2, "Book Two.pdf", ["Book", "Two"]),
     ]
 
-    matches = find_similar(books, "Book.pdf", limit=5)
+    matches = find_similar(books, "Book.pdf", limit=5, threshold=30)
 
     assert [match.book.id for match in matches] == [1, 2]
 
