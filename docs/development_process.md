@@ -7,6 +7,11 @@
 [requirements/CONTEXT.md](requirements/CONTEXT.md), план — в
 [plans/IMPLEMENTATION-PLAN.md](plans/IMPLEMENTATION-PLAN.md).
 
+## 14 декабря 2026 г.
+
+* **Прояснили целевую картину** — требования к структуре базы проекта, зафиксировали
+  в [USER-STORIES.md](requirements/USER-STORIES.md).
+
 ## 13 декабря 2026 г.
 
 * **Ручной прогон на копии библиотеки.** Старый каталог пересобран.
