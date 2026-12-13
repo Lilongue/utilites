@@ -42,17 +42,27 @@ def test_calc_shows_similar_books(books, tmp_path):
     code = run(
         books,
         tmp_path,
-        paste=lambda: "Book One.pdf",
+        paste=lambda: "Book One Extra.pdf",
         prompt=_Prompt("calc", "quit"),
         out=out,
     )
 
     assert code == 0
     text = "\n".join(lines)
-    assert "calc: Book One.pdf" in text
-    assert "100%  Book One.pdf" in text
-    assert " 50%  Book Two.pdf" in text
+    assert "calc: Book One Extra.pdf" in text
+    assert " 66%  Book One.pdf" in text
     assert "Cooking" not in text
+
+
+def test_calc_cuts_match_below_threshold(books, tmp_path):
+    """Одно общее слово из двух (50 %) — ниже порога 60 %, не показываем."""
+    lines, out = _collector()
+
+    run(books, tmp_path, paste=lambda: "Book One.pdf", prompt=_Prompt("calc", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert "100%  Book One.pdf" in text
+    assert "Book Two.pdf" not in text
 
 
 def test_calc_is_case_insensitive(books, tmp_path):

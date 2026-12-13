@@ -22,6 +22,10 @@ sanitizer.py — очистка имён файлов (и опционально
   - служебные имена: папки с «_» (_new, _logs) и скрытые файлы/папки с точкой
     (маркер папки-книги .book). Их не обходит и blib.catalog — это не части
     библиотеки; переименование сломало бы служебные папки и папки-книги.
+  - содержимое папок-книг: папка с маркером .book — одна книга, её файлы и
+    подпапки (страницы комикса, главы html-книги) не переименовываются: имена
+    внутри книги связаны ссылками, и очистка ломала бы книгу. Само имя
+    папки-книги чистится в режиме --dirs.
 
 Режимы:
   По умолчанию — СУХОЙ ПРОГОН (dry-run): ничего не переименовывает,
@@ -41,6 +45,8 @@ import re
 import sys
 import unicodedata
 from datetime import datetime
+
+from blib.names import has_folder_book_marker
 
 # --- настройки -------------------------------------------------------------
 
@@ -145,14 +151,30 @@ def is_service_name(name: str) -> bool:
 
 
 def collect_paths(root: str, include_dirs: bool):
-    """Объекты библиотеки для очистки и пропущенные служебные имена.
+    """Объекты библиотеки для очистки, пропущенные служебные имена и папки-книги.
 
-    Возвращает ``(items, skipped)``: список пар ``(путь, это_папка)`` и пути
-    служебных имён. Служебные имена не обходятся — ни сами, ни их содержимое.
+    Возвращает ``(items, skipped, folder_books)``: список пар ``(путь, это_папка)``,
+    пути служебных имён и пути папок-книг (папок с маркером ``.book``).
+    Служебные имена не обходятся — ни сами, ни их содержимое. Внутрь
+    папок-книг обход тоже не идёт: их содержимое — страницы и главы самой
+    книги, имена там связаны ссылками (см. docstring модуля).
     """
     items: list[tuple[str, bool]] = []
     skipped: list[str] = []
+    folder_books: list[str] = []
+    root_key = os.path.normcase(os.path.abspath(root))
+
     for dirpath, dirnames, filenames in os.walk(root):
+        if (
+            os.path.normcase(os.path.abspath(dirpath)) != root_key
+            and has_folder_book_marker(filenames)
+        ):
+            # Папка-книга: саму папку уже добавил родитель (в режиме dirs),
+            # а внутрь не идём — это одна книга, а не набор файлов.
+            folder_books.append(dirpath)
+            dirnames[:] = []
+            continue
+
         for name in dirnames:
             if is_service_name(name):
                 skipped.append(os.path.join(dirpath, name))
@@ -166,22 +188,23 @@ def collect_paths(root: str, include_dirs: bool):
         if include_dirs:
             for name in dirnames:
                 items.append((os.path.join(dirpath, name), True))
-    return items, skipped
+    return items, skipped, folder_books
 
 
 def build_plan(root: str, include_dirs: bool):
-    """План переименований, счётчики и пропущенные служебные имена.
+    """План переименований, счётчики, пропущенные служебные имена и папки-книги.
 
-    Возвращает ``(plan, unchanged, total, skipped)``: список
+    Возвращает ``(plan, unchanged, total, skipped, folder_books)``: список
     ``(старый путь, новый путь, это_папка)``, число объектов без изменений,
-    всего объектов и пути служебных имён, которые не трогали.
+    всего объектов, пути служебных имён и пути папок-книг, содержимое которых
+    не трогали.
     """
     plan = []          # (old_path, new_path, is_dir)
     unchanged = 0
     total = 0
 
     # сначала файлы, потом папки (папки — от глубоких к корневым при переименовании)
-    items, skipped = collect_paths(root, include_dirs)
+    items, skipped, folder_books = collect_paths(root, include_dirs)
 
     for old_path, is_dir in items:
         total += 1
@@ -218,7 +241,7 @@ def build_plan(root: str, include_dirs: bool):
 
     # папки переименовываем после файлов, от более глубоких к менее глубоким
     plan.sort(key=lambda p: (p[2], -p[0].count(os.sep)))
-    return plan, unchanged, total, skipped
+    return plan, unchanged, total, skipped, folder_books
 
 # --- применение -------------------------------------------------------------
 
@@ -291,7 +314,7 @@ def main():
 
     log_path = args.log or default_log_path(root)
 
-    plan, unchanged, total, skipped = build_plan(root, args.dirs)
+    plan, unchanged, total, skipped, folder_books = build_plan(root, args.dirs)
 
     done, failed = [], []
     if args.apply and plan:
@@ -311,6 +334,10 @@ def main():
         shown = ', '.join(os.path.relpath(path, root) for path in skipped[:5])
         more = f' и ещё {len(skipped) - 5}' if len(skipped) > 5 else ''
         print(f'Служебные имена:   {len(skipped)} — не трогаем: {shown}{more}')
+    if folder_books:
+        shown = ', '.join(os.path.relpath(path, root) for path in folder_books[:3])
+        more = f' и ещё {len(folder_books) - 3}' if len(folder_books) > 3 else ''
+        print(f'Папки-книги:       {len(folder_books)} — содержимое не трогаем: {shown}{more}')
     print(f'Лог:               {log_path}')
     print(f'Режим:             {"ПЕРЕИМЕНОВАНИЕ" if args.apply else "СУХОЙ ПРОГОН (ничего не изменено)"}')
 

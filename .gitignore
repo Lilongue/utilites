@@ -174,3 +174,6 @@ rename_log_*.csv
 
 # local machine-specific agent notes (not for the repo)
 AGENTS.md
+
+# локальная копия библиотеки для ручных прогонов
+/Books/

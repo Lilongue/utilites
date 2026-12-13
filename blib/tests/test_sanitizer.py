@@ -32,12 +32,15 @@ def test_plan_still_cleans_library_names(tmp_path):
     folder.mkdir()
     (folder / "Книга ★.fb2").write_text("x", encoding="utf-8")
 
-    plan, unchanged, total, skipped = build_plan(str(tmp_path), include_dirs=True)
+    plan, unchanged, total, skipped, folder_books = build_plan(
+        str(tmp_path), include_dirs=True
+    )
 
     assert (str(folder), str(tmp_path / "Плохая папка"), True) in plan
     assert (str(folder / "Книга ★.fb2"), str(folder / "Книга.fb2"), False) in plan
     assert total == 2
     assert skipped == []
+    assert folder_books == []
 
 
 def test_service_folders_are_skipped(tmp_path):
@@ -48,21 +51,60 @@ def test_service_folders_are_skipped(tmp_path):
     book = tmp_path / "Книга ★.fb2"
     book.write_text("x", encoding="utf-8")
 
-    plan, unchanged, total, skipped = build_plan(str(tmp_path), include_dirs=True)
+    plan, unchanged, total, skipped, folder_books = build_plan(
+        str(tmp_path), include_dirs=True
+    )
 
     assert [old for old, _, _ in plan] == [str(book)]
     assert total == 1
     assert {os.path.basename(path) for path in skipped} == {"_new", "_logs"}
 
 
-def test_folder_book_marker_is_skipped(tmp_path):
+def test_folder_book_contents_are_not_renamed(tmp_path):
+    """Папка с маркером .book — одна книга: её содержимое не переименовываем."""
+    comic = tmp_path / "Комикс ★"
+    comic.mkdir()
+    (comic / ".book").write_text("", encoding="utf-8")
+    (comic / "01 ★.jpg").write_text("x", encoding="utf-8")
+    chapter = comic / "Глава ★"
+    chapter.mkdir()
+    (chapter / "стр ★.jpg").write_text("x", encoding="utf-8")
+
+    plan, unchanged, total, skipped, folder_books = build_plan(
+        str(tmp_path), include_dirs=True
+    )
+
+    # чистится только имя самой папки-книги, страницы и главы не трогаем
+    assert [(os.path.basename(old), os.path.basename(new))
+            for old, new, _ in plan] == [("Комикс ★", "Комикс")]
+    assert folder_books == [str(comic)]
+    assert total == 1
+
+
+def test_root_marker_does_not_skip_library(tmp_path):
+    """Маркер .book в самом корне ничего не меняет: корень — не книга."""
+    (tmp_path / ".book").write_text("", encoding="utf-8")
+    (tmp_path / "Книга ★.fb2").write_text("x", encoding="utf-8")
+
+    plan, unchanged, total, skipped, folder_books = build_plan(
+        str(tmp_path), include_dirs=False
+    )
+
+    assert [os.path.basename(old) for old, _, _ in plan] == ["Книга ★.fb2"]
+    assert folder_books == []
+
+
+def test_folder_book_contents_ignored_without_dirs(tmp_path):
+    """Без режима dirs план по корню с папкой-книгой пуст."""
     comic = tmp_path / "Комикс"
     comic.mkdir()
     (comic / ".book").write_text("", encoding="utf-8")
     (comic / "01 ★.jpg").write_text("x", encoding="utf-8")
 
-    plan, unchanged, total, skipped = build_plan(str(tmp_path), include_dirs=True)
+    plan, unchanged, total, skipped, folder_books = build_plan(
+        str(tmp_path), include_dirs=False
+    )
 
-    assert [os.path.basename(path) for path in skipped] == [".book"]
-    assert {os.path.basename(old) for old, _, _ in plan} == {"01 ★.jpg"}
-    assert {os.path.basename(new) for _, new, _ in plan} == {"01.jpg"}
+    assert plan == []
+    assert total == 0
+    assert folder_books == [str(comic)]
