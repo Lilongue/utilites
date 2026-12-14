@@ -89,6 +89,15 @@ def test_service_folders_are_skipped(tmp_path):
     assert [book.name for book in collect_books(tmp_path)] == ["In Library.pdf"]
 
 
+def test_booklibrary_folder_is_not_collected(tmp_path):
+    (tmp_path / "Book.pdf").write_text("x", encoding="utf-8")
+    (tmp_path / "_booklibrary" / "backups").mkdir(parents=True)
+    (tmp_path / "_booklibrary" / "library.db").write_text("x", encoding="utf-8")
+    (tmp_path / "_booklibrary" / "inside.pdf").write_text("x", encoding="utf-8")
+
+    assert [book.name for book in collect_books(tmp_path)] == ["Book.pdf"]
+
+
 def test_folder_with_marker_is_one_book(tmp_path):
     comic = tmp_path / "Комиксы" / "Carrie"
     comic.mkdir(parents=True)

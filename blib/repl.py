@@ -1,4 +1,4 @@
-"""REPL: ``calc``, ``many``, ``scan``, ``clean``, ``help``, ``quit``.
+"""REPL: ``calc``, ``many``, ``scan``, ``clean``, ``status``, ``help``, ``quit``.
 
 Повторяет цикл ``runner.execute_commands`` замороженного ``booklibrary``:
 команда вводится в консоли, имя файла или папка берётся из буфера обмена,
@@ -17,6 +17,10 @@
 после подтверждения. Служебные имена (``_new``, ``_logs``, ``.book``) не
 трогаются, а после переименования каталог пересобирается, чтобы ``calc`` и
 ``scan`` видели новые пути.
+
+``status`` — точка правды о базе: корень, путь к ``_booklibrary/library.db``,
+версия схемы, число файлов и книг, разбор ``library.log`` и сверка его с
+базой (индикатор расхождения); при первом вызове создаёт базу.
 """
 
 from __future__ import annotations
@@ -26,9 +30,15 @@ from collections.abc import Callable, Sequence
 
 import pyperclip
 
-from blib import news, sanitizer
+from blib import db, news, sanitizer
 from blib.catalog import collect_books
-from blib.library import Book, save_log
+from blib.library import (
+    KIND_FOLDER,
+    Book,
+    analyze_log,
+    log_path,
+    save_log,
+)
 from blib.root import clean_path
 from blib.similar import (
     DEFAULT_THRESHOLD,
@@ -58,6 +68,8 @@ scan [ПАПКА] — разобрать папку новинок рекурс�
 clean [dirs] [apply] — почистить имена в корне библиотеки: без apply — сухой
        прогон, с apply — переименовать (спросит подтверждение); dirs — вместе
        с папками; отчёт — в _logs/rename_log_<дата>.csv;
+status — корень, путь к базе _booklibrary\\library.db, версия схемы, число
+       файлов и книг, разбор library.log и сверка его с базой;
 help — эта справка;
 quit — выход."""
 
@@ -296,6 +308,56 @@ def _run_clean(
     return books
 
 
+def _run_status(root, out: Callable[[str], None]) -> None:
+    """``status``: база, версия схемы, счётчики, анализ и сверка ``library.log``."""
+    try:
+        conn = db.open_db(root)
+    except db.DatabaseError as error:
+        out(f"status: {error}")
+        return
+    try:
+        version = db.schema_version(conn)
+        total = db.counts(conn)
+        db_keys = {(record.path, record.kind) for record in db.read_files(conn)}
+    finally:
+        conn.close()
+
+    out(f"status: {root}")
+    out(f"  база:        {db.db_path(root)}")
+    out(f"  схема:       v{version}")
+    out(f"  файлов:      {total.files}")
+    out(f"  книг:        {total.books}")
+
+    try:
+        analysis = analyze_log(root)
+    except (OSError, UnicodeDecodeError) as error:
+        out(f"  library.log: ошибка чтения: {error}")
+        out("  сверка:      не проводится — library.log не прочитан")
+        return
+    if not analysis.exists:
+        out(f"  library.log: нет ({log_path(root)})")
+        out("  сверка:      не проводится — library.log отсутствует")
+        return
+
+    folders = sum(1 for book in analysis.books if book.kind == KIND_FOLDER)
+    log_keys = {(book.path, book.kind) for book in analysis.books}
+    only_log = log_keys - db_keys
+    only_db = db_keys - log_keys
+    duplicates = len(analysis.books) - len(log_keys)
+    out(
+        f"  library.log: {log_path(root)} — записей: {len(analysis.books)}, "
+        f"папок-книг: {folders}, битых строк: {analysis.broken}"
+    )
+    if not only_log and not only_db and duplicates == 0:
+        out(f"  сверка:      совпадает (записей: {len(log_keys)})")
+        return
+    excess = len(only_log) + len(only_db) + duplicates
+    out(
+        f"  сверка:      расхождение {excess} — только в логе: {len(only_log)}, "
+        f"только в базе: {len(only_db)}, повторов в логе: {duplicates}"
+    )
+
+
 def run(
     books: Sequence[Book],
     root,
@@ -314,7 +376,7 @@ def run(
     prompt = input if prompt is None else prompt
     out = print if out is None else out
 
-    out("Введите команду: calc, many, scan, clean, help или quit.")
+    out("Введите команду: calc, many, scan, clean, status, help или quit.")
     last_command: str | None = None
     while True:
         try:
@@ -365,5 +427,9 @@ def run(
             updated = _run_clean(root, argument, prompt, out)
             if updated is not None:
                 books = updated
+            continue
+        if name == "status":
+            last_command = line
+            _run_status(root, out)
             continue
         out(f"Неизвестная команда: {line!r}. Введите help.")
