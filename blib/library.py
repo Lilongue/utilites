@@ -189,3 +189,25 @@ def save_log(root, books: list[Book]) -> Path:
         for book in books:
             log.write(serialize(book) + "\n")
     return path
+
+
+@dataclass(frozen=True)
+class LogAnalysis:
+    """Разбор ``library.log`` для ``status``: записи, папки-книги, битые строки."""
+
+    exists: bool
+    books: tuple[Book, ...] = ()
+    broken: int = 0
+
+
+def analyze_log(root) -> LogAnalysis:
+    """Прочитать ``library.log`` для сверки с базой.
+
+    Файл — не источник, а экспорт ``files``: здесь он только читается. Битые
+    строки не печатаются, а считаются; отсутствие файла — ``exists=False``.
+    """
+    if not log_path(root).exists():
+        return LogAnalysis(exists=False)
+    errors: list[str] = []
+    books = load_log(root, on_error=errors.append)
+    return LogAnalysis(exists=True, books=tuple(books), broken=len(errors))

@@ -417,3 +417,109 @@ def test_end_of_input_exits(books, tmp_path):
 
     assert run(books, tmp_path, paste=lambda: "", prompt=prompt, out=out) == 0
     assert prompt.calls == 1
+
+
+def test_status_on_empty_root_shows_db_and_zero_counts(books, tmp_path):
+    from blib import db
+
+    lines, out = _collector()
+
+    code = run(books, tmp_path, prompt=_Prompt("status", "quit"), out=out)
+
+    assert code == 0
+    text = "\n".join(lines)
+    assert f"status: {tmp_path}" in text
+    assert str(tmp_path / "_booklibrary" / "library.db") in text
+    assert "схема:       v1" in text
+    assert "файлов:      0" in text
+    assert "книг:        0" in text
+    assert "library.log: нет" in text
+    assert "сверка:      не проводится" in text
+    assert db.db_path(tmp_path).exists()
+
+
+def test_status_counts_files_and_books(books, tmp_path):
+    from blib import db
+
+    with db.write_transaction(tmp_path) as conn:
+        db.add_file(conn, db.FileRecord("Тема/A.pdf", "A.pdf"))
+    lines, out = _collector()
+
+    run(books, tmp_path, prompt=_Prompt("status", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert "файлов:      1" in text
+    assert "книг:        0" in text
+
+
+def test_status_analyzes_log_and_reports_divergence(books, tmp_path):
+    from blib import db
+    from blib.library import KIND_FOLDER, Book, save_log
+
+    save_log(
+        tmp_path,
+        [
+            Book(1, "A.pdf", ["A"], "A.pdf", ""),
+            Book(2, "Carrie", ["Carrie"], r"Комиксы\Carrie", "", kind=KIND_FOLDER),
+        ],
+    )
+    with db.write_transaction(tmp_path) as conn:
+        db.add_file(conn, db.FileRecord("A.pdf", "A.pdf"))
+    lines, out = _collector()
+
+    run(books, tmp_path, prompt=_Prompt("status", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert f"library.log: {tmp_path / 'library.log'}" in text
+    assert "записей: 2" in text
+    assert "папок-книг: 1" in text
+    assert "битых строк: 0" in text
+    assert "расхождение 1" in text
+    assert "только в логе: 1" in text
+    assert "только в базе: 0" in text
+    assert "повторов в логе: 0" in text
+
+
+def test_status_reports_log_and_db_match(books, tmp_path):
+    from blib import db
+    from blib.library import Book, save_log
+
+    save_log(tmp_path, [Book(1, "A.pdf", ["A"], "A.pdf", "")])
+    with db.write_transaction(tmp_path) as conn:
+        db.add_file(conn, db.FileRecord("A.pdf", "A.pdf"))
+    lines, out = _collector()
+
+    run(books, tmp_path, prompt=_Prompt("status", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert "сверка:      совпадает (записей: 1)" in text
+
+
+def test_status_counts_broken_log_lines(books, tmp_path):
+    from blib.library import Book, log_path, save_log
+
+    save_log(tmp_path, [Book(1, "A.pdf", ["A"], "A.pdf", "")])
+    with open(log_path(tmp_path), "a", encoding="utf-8") as log:
+        log.write("мусор\n")
+    lines, out = _collector()
+
+    run(books, tmp_path, prompt=_Prompt("status", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert "записей: 1" in text
+    assert "битых строк: 1" in text
+
+
+def test_status_reports_incompatible_schema(books, tmp_path):
+    from blib import db
+
+    conn = db.open_db(tmp_path)
+    conn.execute("PRAGMA user_version = 2")
+    conn.commit()
+    conn.close()
+    lines, out = _collector()
+
+    code = run(books, tmp_path, prompt=_Prompt("status", "quit"), out=out)
+
+    assert code == 0
+    assert "версия схемы базы 2" in "\n".join(lines)

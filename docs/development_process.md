@@ -9,6 +9,9 @@
 
 ## 14 декабря 2026 г.
 
+* **База, `status`, автокопия.** `blib/db.py`: SQLite-база
+  `_booklibrary\library.db`, типизированные записи, автокопия `backups/library-op-<UTC>.db`.
+  В REPL — `status`: корень, путь базы,
 * **Прояснили целевую картину** — требования к структуре базы проекта, зафиксировали
   в [USER-STORIES.md](requirements/USER-STORIES.md).
 
