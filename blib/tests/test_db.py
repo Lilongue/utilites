@@ -24,10 +24,12 @@ from blib.db import (
 
 
 def test_db_path_is_under_booklibrary(tmp_path):
+    """База библиотеки расположена в подпапке _booklibrary."""
     assert db_path(tmp_path) == tmp_path / "_booklibrary" / "library.db"
 
 
 def test_open_creates_schema_v1(tmp_path):
+    """Первое открытие создаёт пустую базу со схемой v1 и тремя таблицами."""
     conn = open_db(tmp_path)
     try:
         assert db_path(tmp_path).exists()
@@ -45,6 +47,7 @@ def test_open_creates_schema_v1(tmp_path):
 
 
 def test_schema_columns_match_v1(tmp_path):
+    """Таблицы books, book_files и files имеют колонки схемы v1."""
     conn = open_db(tmp_path)
     try:
         columns = {
@@ -67,6 +70,7 @@ def test_schema_columns_match_v1(tmp_path):
 
 
 def test_reopen_keeps_data(tmp_path):
+    """Повторное открытие базы сохраняет ранее записанные файлы."""
     with write_transaction(tmp_path) as conn:
         add_file(conn, FileRecord("A.pdf", "A.pdf"))
 
@@ -79,6 +83,7 @@ def test_reopen_keeps_data(tmp_path):
 
 
 def test_wrong_schema_version_is_refused(tmp_path):
+    """База с чужой версией user_version не открывается."""
     conn = open_db(tmp_path)
     conn.execute("PRAGMA user_version = 2")
     conn.commit()
@@ -89,6 +94,7 @@ def test_wrong_schema_version_is_refused(tmp_path):
 
 
 def test_tables_without_version_are_refused(tmp_path):
+    """База с таблицами, но без user_version отклоняется."""
     path = db_path(tmp_path)
     path.parent.mkdir(parents=True)
     conn = sqlite3.connect(path)
@@ -101,6 +107,7 @@ def test_tables_without_version_are_refused(tmp_path):
 
 
 def test_broken_file_is_reported(tmp_path):
+    """Повреждённый файл базы приводит к понятной ошибке открытия."""
     path = db_path(tmp_path)
     path.parent.mkdir(parents=True)
     path.write_text("не база", encoding="utf-8")
@@ -110,6 +117,7 @@ def test_broken_file_is_reported(tmp_path):
 
 
 def test_foreign_key_cascade_removes_links(tmp_path):
+    """Удаление книги каскадно удаляет её связи с файлами."""
     conn = open_db(tmp_path)
     try:
         conn.execute(
@@ -124,6 +132,7 @@ def test_foreign_key_cascade_removes_links(tmp_path):
 
 
 def test_file_kind_is_checked(tmp_path):
+    """База не принимает файл с неподдерживаемым kind."""
     conn = open_db(tmp_path)
     try:
         with pytest.raises(sqlite3.IntegrityError):
@@ -133,6 +142,7 @@ def test_file_kind_is_checked(tmp_path):
 
 
 def test_typed_records_round_trip(tmp_path):
+    """FileRecord и BookRecord читаются обратно без потери полей."""
     with write_transaction(tmp_path) as conn:
         add_file(conn, FileRecord("Тема/Книга.pdf", "Книга.pdf", db.KIND_FILE))
         conn.execute(
@@ -161,6 +171,7 @@ def test_typed_records_round_trip(tmp_path):
 
 
 def test_failed_write_rolls_back(tmp_path):
+    """Исключение внутри транзакции откатывает все её изменения."""
     with pytest.raises(RuntimeError):
         with write_transaction(tmp_path) as conn:
             add_file(conn, FileRecord("A.pdf", "A.pdf"))
@@ -174,6 +185,7 @@ def test_failed_write_rolls_back(tmp_path):
 
 
 def test_no_backup_before_first_write(tmp_path):
+    """Перед первой записью в новую базу автокопия не создаётся."""
     with write_transaction(tmp_path) as conn:
         add_file(conn, FileRecord("A.pdf", "A.pdf"))
 
@@ -181,6 +193,7 @@ def test_no_backup_before_first_write(tmp_path):
 
 
 def test_backup_before_write_to_nonempty_db(tmp_path):
+    """Перед записью в непустую базу создаётся копия её прежнего состояния."""
     with write_transaction(tmp_path) as conn:
         add_file(conn, FileRecord("A.pdf", "A.pdf"))
 
@@ -198,6 +211,7 @@ def test_backup_before_write_to_nonempty_db(tmp_path):
 
 
 def test_op_backups_keep_last_five(tmp_path):
+    """Хранятся только пять последних операционных автокопий."""
     with write_transaction(tmp_path) as conn:
         add_file(conn, FileRecord("0.pdf", "0.pdf"))
     for index in range(1, 8):

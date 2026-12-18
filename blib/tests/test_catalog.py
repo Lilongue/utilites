@@ -35,6 +35,7 @@ def tree(tmp_path: Path) -> Path:
 
 
 def test_collect_books_returns_only_books_in_stable_order(tree):
+    """Каталог содержит только поддерживаемые расширения и упорядочен стабильно."""
     books = collect_books(tree)
 
     assert [
@@ -63,22 +64,27 @@ def test_collect_books_returns_only_books_in_stable_order(tree):
 
 
 def test_collect_books_is_deterministic(tree):
+    """Повторный сбор того же дерева даёт одинаковый каталог."""
     assert collect_books(tree) == collect_books(tree)
 
 
 def test_collect_books_accepts_string_path(tree):
+    """Принимает корень библиотеки строкой, а не только Path."""
     assert len(collect_books(str(tree))) == 7
 
 
 def test_collect_books_on_empty_directory(tmp_path):
+    """Для пустого каталога возвращает пустой список."""
     assert collect_books(tmp_path) == []
 
 
 def test_library_log_is_not_collected(tree):
+    """Файл library.log не попадает в каталог книг."""
     assert all(book.name != "library.log" for book in collect_books(tree))
 
 
 def test_service_folders_are_skipped(tmp_path):
+    """Служебные папки _new и _logs пропускаются, обычная папка Books обходится."""
     (tmp_path / "Books").mkdir()
     (tmp_path / "Books" / "In Library.pdf").write_text("x", encoding="utf-8")
     (tmp_path / "_new").mkdir()
@@ -90,6 +96,7 @@ def test_service_folders_are_skipped(tmp_path):
 
 
 def test_booklibrary_folder_is_not_collected(tmp_path):
+    """Служебная папка _booklibrary не обходится при сборе каталога."""
     (tmp_path / "Book.pdf").write_text("x", encoding="utf-8")
     (tmp_path / "_booklibrary" / "backups").mkdir(parents=True)
     (tmp_path / "_booklibrary" / "library.db").write_text("x", encoding="utf-8")
@@ -99,6 +106,7 @@ def test_booklibrary_folder_is_not_collected(tmp_path):
 
 
 def test_folder_with_marker_is_one_book(tmp_path):
+    """Папка с маркером .book попадает в каталог одной книгой-папкой."""
     comic = tmp_path / "Комиксы" / "Carrie"
     comic.mkdir(parents=True)
     (comic / ".book").write_text("", encoding="utf-8")
@@ -114,6 +122,7 @@ def test_folder_with_marker_is_one_book(tmp_path):
 
 
 def test_folder_book_is_not_descended_into(tmp_path):
+    """Вложенные файлы папки-книги не обходятся и книгой не считаются."""
     outer = tmp_path / "Outer"
     (outer / "inner").mkdir(parents=True)
     (outer / ".book").write_text("", encoding="utf-8")
@@ -126,6 +135,7 @@ def test_folder_book_is_not_descended_into(tmp_path):
 
 
 def test_folder_book_name_keeps_dots_in_patterns(tmp_path):
+    """Точка в имени папки-книги разделяет паттерны и не считается расширением."""
     folder = tmp_path / "Book.DigitalGraphics"
     folder.mkdir()
     (folder / ".book").write_text("", encoding="utf-8")
@@ -138,6 +148,7 @@ def test_folder_book_name_keeps_dots_in_patterns(tmp_path):
 
 
 def test_marker_in_library_root_is_ignored(tmp_path):
+    """Маркер .book в корне библиотеки не превращает корень в книгу."""
     (tmp_path / ".book").write_text("", encoding="utf-8")
     (tmp_path / "Book.pdf").write_text("x", encoding="utf-8")
 
@@ -148,6 +159,7 @@ def test_marker_in_library_root_is_ignored(tmp_path):
 
 
 def test_service_folder_with_marker_is_skipped(tmp_path):
+    """Папка-книга внутри служебной _new не попадает в каталог."""
     comic = tmp_path / "_new" / "Comic"
     comic.mkdir(parents=True)
     (comic / ".book").write_text("", encoding="utf-8")
@@ -157,6 +169,7 @@ def test_service_folder_with_marker_is_skipped(tmp_path):
 
 
 def test_folder_book_and_files_side_by_side(tmp_path):
+    """Файл и папка-книга рядом получают соответственно виды file и folder."""
     (tmp_path / "Book.pdf").write_text("x", encoding="utf-8")
     comic = tmp_path / "Comic"
     comic.mkdir()
@@ -169,6 +182,7 @@ def test_folder_book_and_files_side_by_side(tmp_path):
 
 
 def test_extended_path_for_local_dir(tmp_path):
+    """Локальный путь получает длинный Windows-префикс, а вне Windows не меняется."""
     result = extended_path(tmp_path)
 
     if os.name == "nt":
@@ -178,6 +192,7 @@ def test_extended_path_for_local_dir(tmp_path):
 
 
 def test_extended_path_for_unc_share():
+    """На Windows UNC-путь переводится в длинный путь; вне Windows тест пропускается."""
     if os.name != "nt":
         pytest.skip("префикс \\\\?\\ актуален только для Windows")
 
@@ -185,6 +200,7 @@ def test_extended_path_for_unc_share():
 
 
 def test_extended_path_is_idempotent(tmp_path):
+    """Повторное применение расширенного префикса не меняет путь."""
     once = extended_path(tmp_path)
 
     assert extended_path(once) == once

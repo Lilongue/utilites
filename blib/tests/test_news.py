@@ -34,6 +34,7 @@ def books():
 
 
 def test_book_files_are_recursive_and_sorted(tmp_path):
+    """Рекурсивно находит книжные файлы и сортирует их по относительному пути."""
     (tmp_path / "sub").mkdir()
     for relative in ("b.pdf", "A.FB2", "cover.jpg", "sub/C.pdf", "sub/archive.zip"):
         path = tmp_path.joinpath(*relative.split("/"))
@@ -49,6 +50,7 @@ def test_book_files_are_recursive_and_sorted(tmp_path):
 
 
 def test_book_files_keeps_folder_book_as_one_item(tmp_path):
+    """Папка-книга возвращается одной записью с завершающим / и не обходится внутри."""
     comic = tmp_path / "sub" / "Comic"
     (comic / "nested").mkdir(parents=True)
     (comic / ".book").write_text("", encoding="utf-8")
@@ -61,6 +63,7 @@ def test_book_files_keeps_folder_book_as_one_item(tmp_path):
 
 
 def test_folder_book_in_pile_is_new(books, tmp_path):
+    """Новая папка-книга в _new классифицируется как новинка."""
     folder = tmp_path / "new"
     comic = folder / "Carrie"
     comic.mkdir(parents=True)
@@ -75,6 +78,7 @@ def test_folder_book_in_pile_is_new(books, tmp_path):
 
 
 def test_exact_name_is_already(books, tmp_path):
+    """Совпадение имени со 100 % оценкой относит файл к уже имеющимся."""
     folder = tmp_path / "new"
     folder.mkdir()
     (folder / "Book Two.pdf").write_text("x", encoding="utf-8")
@@ -88,6 +92,7 @@ def test_exact_name_is_already(books, tmp_path):
 
 
 def test_exact_path_is_already(books, tmp_path):
+    """Совпадение относительного пути относит файл к уже имеющимся."""
     folder = tmp_path / "Fiction"
     folder.mkdir()
     (folder / "Book One.pdf").write_text("x", encoding="utf-8")
@@ -99,6 +104,7 @@ def test_exact_path_is_already(books, tmp_path):
 
 
 def test_absolute_path_from_old_log_is_already(books, tmp_path):
+    """Абсолютный путь из старого лога всё ещё распознаётся как совпадение."""
     folder = tmp_path / "old"
     folder.mkdir()
     (folder / "Old.pdf").write_text("x", encoding="utf-8")
@@ -111,6 +117,7 @@ def test_absolute_path_from_old_log_is_already(books, tmp_path):
 
 
 def test_thresholds_already_similar_new(books, tmp_path):
+    """Оценки 90 и 66 % дают «уже есть» и «похоже», а Zebra — «новое»."""
     long_book = _book(
         10,
         "word0 word1 word2 word3 word4 word5 word6 word7 word8 word9.pdf",
@@ -161,14 +168,17 @@ def test_similar_threshold_boundary(books, tmp_path):
 
 
 def test_classify_empty_folder_returns_nothing(books, tmp_path):
+    """Пустая папка новинок не даёт ни одного вердикта."""
     assert classify(books, tmp_path, tmp_path) == []
 
 
 def test_new_books_log_path(tmp_path):
+    """Отчёт scan лежит в _logs/new-books.log."""
     assert new_books_log_path(tmp_path) == tmp_path / "_logs" / "new-books.log"
 
 
 def test_write_report_format(books, tmp_path):
+    """new-books.log содержит сводку и разделы по категориям в заданном формате."""
     folder = tmp_path / "new"
     folder.mkdir()
     (folder / "Book One.pdf").write_text("x", encoding="utf-8")
@@ -200,6 +210,7 @@ def test_write_report_format(books, tmp_path):
 
 
 def test_format_summary(books, tmp_path):
+    """Краткая сводка показывает счётчики, совпадение, новинку и путь отчёта."""
     folder = tmp_path / "new"
     folder.mkdir()
     (folder / "Book One.pdf").write_text("x", encoding="utf-8")
@@ -217,6 +228,7 @@ def test_format_summary(books, tmp_path):
 
 
 def test_format_summary_limits_long_lists():
+    """Длинный список в сводке обрезается и сообщает, сколько ещё есть в отчёте."""
     verdicts = [
         Verdict(relative=f"file{i}.pdf", category=CATEGORY_NEW) for i in range(25)
     ]
@@ -228,6 +240,7 @@ def test_format_summary_limits_long_lists():
 
 
 def test_classify_keeps_exact_and_matches_together(books, tmp_path):
+    """Точное совпадение не мешает соседнему файлу получить категорию «похоже»."""
     folder = tmp_path / "new"
     folder.mkdir()
     (folder / "Book One.pdf").write_text("x", encoding="utf-8")

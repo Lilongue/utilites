@@ -4,30 +4,37 @@ from blib.sanitizer import build_plan, clean_filename, clean_stem
 
 
 def test_semicolon_is_forbidden():
+    """Символ ; в основе имени заменяется пробелом."""
     assert clean_stem("a;b") == "a b"
 
 
 def test_semicolon_in_filename():
+    """Точка с запятой в имени файла заменяется пробелом перед расширением."""
     assert clean_filename("Том;1.pdf") == "Том 1.pdf"
 
 
 def test_comma_is_kept():
+    """Запятая допустима и не удаляется из имени."""
     assert clean_filename("Smith, John.fb2") == "Smith, John.fb2"
 
 
 def test_emoji_is_replaced_with_space():
+    """Недопустимый символ заменяется пробелом и не оставляет двойных пробелов."""
     assert clean_stem("Book ★ Title") == "Book Title"
 
 
 def test_typographic_dash_becomes_hyphen():
+    """Типографское тире заменяется обычным дефисом."""
     assert clean_stem("a—b") == "a-b"
 
 
 def test_normal_name_is_unchanged():
+    """Нормальное имя файла остаётся без изменений."""
     assert clean_filename("Обычное имя.pdf") == "Обычное имя.pdf"
 
 
 def test_plan_still_cleans_library_names(tmp_path):
+    """План с include_dirs очищает и имена файлов, и имена папок."""
     folder = tmp_path / "Плохая ★ папка"
     folder.mkdir()
     (folder / "Книга ★.fb2").write_text("x", encoding="utf-8")
@@ -44,6 +51,7 @@ def test_plan_still_cleans_library_names(tmp_path):
 
 
 def test_service_folders_are_skipped(tmp_path):
+    """Служебные папки _new и _logs не попадают в план чистки."""
     (tmp_path / "_new").mkdir()
     (tmp_path / "_new" / "Книга ★.fb2").write_text("x", encoding="utf-8")
     (tmp_path / "_logs").mkdir()

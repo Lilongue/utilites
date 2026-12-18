@@ -37,6 +37,7 @@ def _collector():
 
 
 def test_calc_shows_similar_books(books, tmp_path):
+    """calc показывает книги выше порога и не выводит непохожие."""
     lines, out = _collector()
 
     code = run(
@@ -66,6 +67,7 @@ def test_calc_cuts_match_below_threshold(books, tmp_path):
 
 
 def test_calc_is_case_insensitive(books, tmp_path):
+    """calc не различает регистр при поиске похожих книг."""
     lines, out = _collector()
 
     run(
@@ -80,6 +82,7 @@ def test_calc_is_case_insensitive(books, tmp_path):
 
 
 def test_calc_respects_threshold(books, tmp_path):
+    """calc с порогом 60 % отбрасывает кандидата с оценкой 50 %."""
     lines, out = _collector()
 
     run(
@@ -97,6 +100,7 @@ def test_calc_respects_threshold(books, tmp_path):
 
 
 def test_calc_without_matches(books, tmp_path):
+    """Если похожих книг нет, calc сообщает об этом."""
     lines, out = _collector()
 
     run(books, tmp_path, paste=lambda: "Zebra.pdf", prompt=_Prompt("calc", "quit"), out=out)
@@ -105,6 +109,7 @@ def test_calc_without_matches(books, tmp_path):
 
 
 def test_calc_with_empty_clipboard(books, tmp_path):
+    """При пустом буфере обмена calc выводит подсказку."""
     lines, out = _collector()
 
     run(books, tmp_path, paste=lambda: "  ", prompt=_Prompt("calc", "quit"), out=out)
@@ -113,6 +118,7 @@ def test_calc_with_empty_clipboard(books, tmp_path):
 
 
 def test_clipboard_failure_is_reported(books, tmp_path):
+    """Ошибка доступа к буферу не завершает REPL и выводится пользователю."""
     def broken():
         raise RuntimeError("нет доступа")
 
@@ -125,6 +131,7 @@ def test_clipboard_failure_is_reported(books, tmp_path):
 
 
 def test_many_writes_similar_log(books, tmp_path):
+    """many берёт книги верхнего уровня, включая архивы, и пишет similar.log."""
     folder = tmp_path / "new"
     folder.mkdir()
     for name in ("Book One.pdf", "Zebra.pdf", "cover.jpg", "archive.zip"):
@@ -146,6 +153,7 @@ def test_many_writes_similar_log(books, tmp_path):
 
 
 def test_many_with_missing_folder(books, tmp_path):
+    """Если папка для many недоступна, REPL сообщает об этом и продолжает работу."""
     lines, out = _collector()
 
     code = run(
@@ -161,6 +169,7 @@ def test_many_with_missing_folder(books, tmp_path):
 
 
 def test_scan_uses_new_folder_by_default(books, tmp_path):
+    """Без аргумента scan проверяет _new, печатает сводку и пишет new-books.log."""
     folder = tmp_path / "_new"
     folder.mkdir()
     (folder / "Book One.pdf").write_text("x", encoding="utf-8")
@@ -186,6 +195,7 @@ def test_scan_uses_new_folder_by_default(books, tmp_path):
 
 
 def test_scan_accepts_folder_argument(books, tmp_path):
+    """scan с аргументом проверяет указанную папку и не обращается к буферу."""
     folder = tmp_path / "new books"
     sub = folder / "Sub"
     sub.mkdir(parents=True)
@@ -211,6 +221,7 @@ def test_scan_accepts_folder_argument(books, tmp_path):
 
 
 def test_scan_without_new_folder_reports_hint(books, tmp_path):
+    """Если папки _new нет, scan подсказывает, как указать папку."""
     lines, out = _collector()
 
     code = run(
@@ -222,6 +233,7 @@ def test_scan_without_new_folder_reports_hint(books, tmp_path):
 
 
 def test_scan_with_missing_folder(books, tmp_path):
+    """scan с несуществующей папкой сообщает, что папка не найдена."""
     lines, out = _collector()
 
     run(
@@ -235,6 +247,7 @@ def test_scan_with_missing_folder(books, tmp_path):
 
 
 def test_scan_without_book_files(books, tmp_path):
+    """scan сообщает, если в папке нет книжных файлов."""
     folder = tmp_path / "_new"
     folder.mkdir()
     (folder / "cover.jpg").write_text("x", encoding="utf-8")
@@ -246,6 +259,7 @@ def test_scan_without_book_files(books, tmp_path):
 
 
 def test_scan_sees_folder_book_as_one_item(books, tmp_path):
+    """scan учитывает папку-книгу одной новинкой и показывает её в отчёте."""
     comic = tmp_path / "_new" / "Carrie"
     comic.mkdir(parents=True)
     (comic / ".book").write_text("", encoding="utf-8")
@@ -264,6 +278,7 @@ def test_scan_sees_folder_book_as_one_item(books, tmp_path):
 
 
 def test_scan_empty_input_repeats_command_with_folder(books, tmp_path):
+    """Пустой ввод после scan повторяет его с папкой по умолчанию _new."""
     folder = tmp_path / "_new"
     folder.mkdir()
     (folder / "Zebra.pdf").write_text("x", encoding="utf-8")
@@ -275,6 +290,7 @@ def test_scan_empty_input_repeats_command_with_folder(books, tmp_path):
 
 
 def test_empty_input_repeats_last_command(books, tmp_path):
+    """Пустой ввод повторно выполняет последнюю команду."""
     calls = []
 
     def paste():
@@ -290,6 +306,7 @@ def test_empty_input_repeats_last_command(books, tmp_path):
 
 
 def test_empty_input_without_last_command(books, tmp_path):
+    """Пустой ввод до первой команды сообщает, что повторять нечего."""
     lines, out = _collector()
 
     run(books, tmp_path, paste=lambda: "", prompt=_Prompt("", "quit"), out=out)
@@ -298,6 +315,7 @@ def test_empty_input_without_last_command(books, tmp_path):
 
 
 def test_unknown_command_is_reported(books, tmp_path):
+    """Неизвестная команда распознаётся и выводит сообщение."""
     lines, out = _collector()
 
     run(books, tmp_path, paste=lambda: "", prompt=_Prompt("dance", "quit"), out=out)
@@ -306,6 +324,7 @@ def test_unknown_command_is_reported(books, tmp_path):
 
 
 def test_help_lists_commands(books, tmp_path):
+    """help перечисляет команды calc, many, scan, clean и quit."""
     lines, out = _collector()
 
     run(books, tmp_path, paste=lambda: "", prompt=_Prompt("help", "quit"), out=out)
@@ -316,6 +335,7 @@ def test_help_lists_commands(books, tmp_path):
 
 
 def test_clean_dry_run_reports_without_renaming(books, tmp_path):
+    """clean без apply показывает план, пишет CSV и ничего не переименовывает."""
     book = tmp_path / "Книга ★.fb2"
     book.write_text("x", encoding="utf-8")
     lines, out = _collector()
@@ -336,6 +356,7 @@ def test_clean_dry_run_reports_without_renaming(books, tmp_path):
 
 
 def test_clean_apply_renames_and_rebuilds_log(books, tmp_path):
+    """clean apply после подтверждения переименовывает файл и пересобирает library.log."""
     book = tmp_path / "Книга ★.fb2"
     book.write_text("x", encoding="utf-8")
     lines, out = _collector()
@@ -354,6 +375,7 @@ def test_clean_apply_renames_and_rebuilds_log(books, tmp_path):
 
 
 def test_clean_apply_can_be_cancelled(books, tmp_path):
+    """Отказ от подтверждения clean apply ничего не меняет и не создаёт отчёт."""
     book = tmp_path / "Книга ★.fb2"
     book.write_text("x", encoding="utf-8")
     lines, out = _collector()
@@ -366,6 +388,7 @@ def test_clean_apply_can_be_cancelled(books, tmp_path):
 
 
 def test_clean_dirs_renames_folder_but_not_service_dir(books, tmp_path):
+    """clean dirs apply переименовывает папку, но не трогает служебную _new."""
     folder = tmp_path / "Плохая ★ папка"
     folder.mkdir()
     (folder / "x.pdf").write_text("x", encoding="utf-8")
@@ -386,6 +409,7 @@ def test_clean_dirs_renames_folder_but_not_service_dir(books, tmp_path):
 
 
 def test_clean_rejects_unknown_argument(books, tmp_path):
+    """clean отклоняет неизвестный аргумент и выводит подсказку."""
     lines, out = _collector()
 
     run(books, tmp_path, prompt=_Prompt("clean folder", "quit"), out=out)
@@ -394,6 +418,7 @@ def test_clean_rejects_unknown_argument(books, tmp_path):
 
 
 def test_help_explains_how_many_differs_from_scan(books, tmp_path):
+    """help поясняет разницу many и scan: топ-уровень против рекурсии."""
     lines, out = _collector()
 
     run(books, tmp_path, paste=lambda: "", prompt=_Prompt("help", "quit"), out=out)
@@ -404,6 +429,7 @@ def test_help_explains_how_many_differs_from_scan(books, tmp_path):
 
 
 def test_quit_stops_the_loop(books, tmp_path):
+    """Команда quit завершает REPL и не читает следующие строки."""
     lines, out = _collector()
     prompt = _Prompt("quit", "calc")
 
@@ -412,6 +438,7 @@ def test_quit_stops_the_loop(books, tmp_path):
 
 
 def test_end_of_input_exits(books, tmp_path):
+    """Конец ввода корректно завершает REPL."""
     lines, out = _collector()
     prompt = _Prompt()
 
@@ -420,6 +447,7 @@ def test_end_of_input_exits(books, tmp_path):
 
 
 def test_status_on_empty_root_shows_db_and_zero_counts(books, tmp_path):
+    """status на пустом корне создаёт базу и показывает схему v1 с нулевыми счётчиками."""
     from blib import db
 
     lines, out = _collector()
@@ -439,6 +467,7 @@ def test_status_on_empty_root_shows_db_and_zero_counts(books, tmp_path):
 
 
 def test_status_counts_files_and_books(books, tmp_path):
+    """status показывает число файлов и книг из базы."""
     from blib import db
 
     with db.write_transaction(tmp_path) as conn:
@@ -453,6 +482,7 @@ def test_status_counts_files_and_books(books, tmp_path):
 
 
 def test_status_analyzes_log_and_reports_divergence(books, tmp_path):
+    """status разбирает library.log и показывает расхождение с базой."""
     from blib import db
     from blib.library import KIND_FOLDER, Book, save_log
 
@@ -481,6 +511,7 @@ def test_status_analyzes_log_and_reports_divergence(books, tmp_path):
 
 
 def test_status_reports_log_and_db_match(books, tmp_path):
+    """status сообщает о совпадении library.log с базой."""
     from blib import db
     from blib.library import Book, save_log
 
@@ -496,6 +527,7 @@ def test_status_reports_log_and_db_match(books, tmp_path):
 
 
 def test_status_counts_broken_log_lines(books, tmp_path):
+    """status учитывает битые строки library.log отдельным счётчиком."""
     from blib.library import Book, log_path, save_log
 
     save_log(tmp_path, [Book(1, "A.pdf", ["A"], "A.pdf", "")])
@@ -511,6 +543,7 @@ def test_status_counts_broken_log_lines(books, tmp_path):
 
 
 def test_status_reports_incompatible_schema(books, tmp_path):
+    """status сообщает о несовместимой версии схемы и возвращает успех."""
     from blib import db
 
     conn = db.open_db(tmp_path)
