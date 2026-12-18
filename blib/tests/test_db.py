@@ -18,6 +18,7 @@ from blib.db import (
     open_db,
     read_books,
     read_files,
+    replace_files,
     schema_version,
     write_transaction,
 )
@@ -78,6 +79,28 @@ def test_reopen_keeps_data(tmp_path):
     try:
         assert schema_version(conn) == 1
         assert read_files(conn) == [FileRecord("A.pdf", "A.pdf")]
+    finally:
+        conn.close()
+
+
+def test_replace_files_replaces_all_rows(tmp_path):
+    """replace_files удаляет старые строки и записывает новый список."""
+    with write_transaction(tmp_path) as conn:
+        add_file(conn, FileRecord("Old.pdf", "Old.pdf"))
+        replace_files(
+            conn,
+            [
+                FileRecord("Тема/A.pdf", "A.pdf"),
+                FileRecord("Комиксы/Том", "Том", db.KIND_FOLDER),
+            ],
+        )
+
+    conn = open_db(tmp_path)
+    try:
+        assert read_files(conn) == [
+            FileRecord("Комиксы/Том", "Том", db.KIND_FOLDER),
+            FileRecord("Тема/A.pdf", "A.pdf"),
+        ]
     finally:
         conn.close()
 
