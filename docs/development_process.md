@@ -7,6 +7,10 @@
 [requirements/CONTEXT.md](requirements/CONTEXT.md), план — в
 [plans/IMPLEMENTATION-PLAN.md](plans/IMPLEMENTATION-PLAN.md).
 
+## 18 декабря 2026 г.
+
+* **Описания тестов.** Для всех тестовых функций добавлены краткие однострочные докстринги.
+
 ## 14 декабря 2026 г.
 
 * **База, `status`, автокопия.** `blib/db.py`: SQLite-база
