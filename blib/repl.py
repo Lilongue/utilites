@@ -1,4 +1,4 @@
-"""REPL: ``calc``, ``many``, ``scan``, ``clean``, ``status``, ``help``, ``quit``.
+"""REPL: ``calc``, ``many``, ``scan``, ``clean``, ``status``, ``rebuild``, ``help``, ``quit``.
 
 Повторяет цикл ``runner.execute_commands`` замороженного ``booklibrary``:
 команда вводится в консоли, имя файла или папка берётся из буфера обмена,
@@ -21,11 +21,16 @@
 ``status`` — точка правды о базе: корень, путь к ``_booklibrary/library.db``,
 версия схемы, число файлов и книг, разбор ``library.log`` и сверка его с
 базой (индикатор расхождения); при первом вызове создаёт базу.
+
+``rebuild`` перестраивает производный каталог: собирает его в памяти, сохраняет
+в ``files`` и экспортирует в ``library.log``; ``books`` и ``book_files`` не
+трогает. Новый список сразу становится каталогом текущей сессии REPL.
 """
 
 from __future__ import annotations
 
 import os
+import sqlite3
 from collections.abc import Callable, Sequence
 
 import pyperclip
@@ -39,6 +44,7 @@ from blib.library import (
     log_path,
     save_log,
 )
+from blib.rebuild import rebuild
 from blib.root import clean_path
 from blib.similar import (
     DEFAULT_THRESHOLD,
@@ -70,6 +76,8 @@ clean [dirs] [apply] — почистить имена в корне библи�
        с папками; отчёт — в _logs/rename_log_<дата>.csv;
 status — корень, путь к базе _booklibrary\\library.db, версия схемы, число
        файлов и книг, разбор library.log и сверка его с базой;
+rebuild — перестроить каталог по диску: обновить files в базе и заново
+       экспортировать library.log; книги и связи не трогает;
 help — эта справка;
 quit — выход."""
 
@@ -358,6 +366,28 @@ def _run_status(root, out: Callable[[str], None]) -> None:
     )
 
 
+def _run_rebuild(root, out: Callable[[str], None]) -> list[Book] | None:
+    """``rebuild``: сохранить заново построенный каталог в базу и ``library.log``."""
+    try:
+        books = rebuild(root)
+    except db.DatabaseError as error:
+        out(f"rebuild: {error}")
+        return None
+    except sqlite3.Error as error:
+        out(f"rebuild: ошибка базы: {error}")
+        return None
+    except OSError as error:
+        out(f"rebuild: не удалось сохранить каталог: {error}")
+        return None
+
+    folders = sum(1 for book in books if book.kind == KIND_FOLDER)
+    out(
+        f"rebuild: {root} — записей: {len(books)}, папок-книг: {folders}; "
+        "library.log пересобран"
+    )
+    return books
+
+
 def run(
     books: Sequence[Book],
     root,
@@ -376,7 +406,7 @@ def run(
     prompt = input if prompt is None else prompt
     out = print if out is None else out
 
-    out("Введите команду: calc, many, scan, clean, status, help или quit.")
+    out("Введите команду: calc, many, scan, clean, status, rebuild, help или quit.")
     last_command: str | None = None
     while True:
         try:
@@ -431,5 +461,11 @@ def run(
         if name == "status":
             last_command = line
             _run_status(root, out)
+            continue
+        if name == "rebuild":
+            last_command = line
+            updated = _run_rebuild(root, out)
+            if updated is not None:
+                books = updated
             continue
         out(f"Неизвестная команда: {line!r}. Введите help.")

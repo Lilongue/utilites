@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import shutil
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -207,6 +207,19 @@ def add_file(conn: sqlite3.Connection, record: FileRecord) -> None:
         "INSERT INTO files(path, name, kind) VALUES (?, ?, ?)",
         (record.path, record.name, record.kind),
     )
+
+
+def replace_files(
+    conn: sqlite3.Connection, records: Iterable[FileRecord]
+) -> None:
+    """Заменить ``files`` записями из построенного в памяти каталога.
+
+    Старые строки удаляются, новые пишутся построчно. Другие таблицы не
+    затрагиваются; транзакцию и автокопию обеспечивает :func:`write_transaction`.
+    """
+    conn.execute("DELETE FROM files")
+    for record in records:
+        add_file(conn, record)
 
 
 def _has_data(conn: sqlite3.Connection) -> bool:

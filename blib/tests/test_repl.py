@@ -324,7 +324,7 @@ def test_unknown_command_is_reported(books, tmp_path):
 
 
 def test_help_lists_commands(books, tmp_path):
-    """help перечисляет команды calc, many, scan, clean и quit."""
+    """help перечисляет команды calc, many, scan, clean, rebuild и quit."""
     lines, out = _collector()
 
     run(books, tmp_path, paste=lambda: "", prompt=_Prompt("help", "quit"), out=out)
@@ -332,6 +332,7 @@ def test_help_lists_commands(books, tmp_path):
     text = "\n".join(lines)
     assert "calc" in text and "many" in text and "scan" in text and "quit" in text
     assert "clean" in text
+    assert "rebuild" in text
 
 
 def test_clean_dry_run_reports_without_renaming(books, tmp_path):
@@ -556,3 +557,63 @@ def test_status_reports_incompatible_schema(books, tmp_path):
 
     assert code == 0
     assert "версия схемы базы 2" in "\n".join(lines)
+
+
+def test_rebuild_command_saves_catalog_and_updates_status(books, tmp_path):
+    """rebuild сохраняет каталог в базу и лог; status затем показывает совпадение."""
+    from blib.library import load_log
+
+    (tmp_path / "Новая.pdf").write_text("x", encoding="utf-8")
+    folder_book = tmp_path / "Комикс"
+    folder_book.mkdir()
+    (folder_book / ".book").write_text("", encoding="utf-8")
+    (folder_book / "page.png").write_text("x", encoding="utf-8")
+    lines, out = _collector()
+
+    code = run(
+        books,
+        tmp_path,
+        prompt=_Prompt("rebuild", "status", "quit"),
+        out=out,
+    )
+
+    text = "\n".join(lines)
+    assert code == 0
+    assert "rebuild:" in text
+    assert "записей: 2, папок-книг: 1" in text
+    assert "library.log пересобран" in text
+    assert "файлов:      2" in text
+    assert "сверка:      совпадает (записей: 2)" in text
+    assert [book.name for book in load_log(tmp_path)] == ["Новая.pdf", "Комикс"]
+
+
+def test_rebuild_updates_catalog_in_current_session(books, tmp_path):
+    """Следующая команда в той же сессии видит каталог, построенный rebuild."""
+    (tmp_path / "Новая книга.pdf").write_text("x", encoding="utf-8")
+    lines, out = _collector()
+
+    run(
+        books,
+        tmp_path,
+        paste=lambda: "Новая книга.pdf",
+        prompt=_Prompt("rebuild", "calc", "quit"),
+        out=out,
+    )
+
+    text = "\n".join(lines)
+    assert "100%  Новая книга.pdf" in text
+    assert "Book One.pdf" not in text
+
+
+def test_rebuild_error_is_reported_and_repl_continues(books, tmp_path, monkeypatch):
+    """Ошибка сохранения при rebuild выводится, не завершая REPL."""
+    def broken(root):
+        raise OSError("диск занят")
+
+    monkeypatch.setattr("blib.repl.rebuild", broken)
+    lines, out = _collector()
+
+    code = run(books, tmp_path, prompt=_Prompt("rebuild", "quit"), out=out)
+
+    assert code == 0
+    assert "rebuild: не удалось сохранить каталог: диск занят" in "\n".join(lines)
