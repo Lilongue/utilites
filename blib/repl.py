@@ -19,8 +19,8 @@
 ``scan`` видели новые пути.
 
 ``status`` — точка правды о базе: корень, путь к ``_booklibrary/library.db``,
-версия схемы, число файлов и книг, разбор ``library.log`` и сверка его с
-базой (индикатор расхождения); при первом вызове создаёт базу.
+версия схемы, число файлов, книг и серий, разбор ``library.log`` и сверка его
+с базой (индикатор расхождения); при первом вызове создаёт базу.
 
 ``rebuild`` перестраивает производный каталог: собирает его в памяти, сохраняет
 в ``files`` и экспортирует в ``library.log``; ``books`` и ``book_files`` не
@@ -36,7 +36,7 @@ from collections.abc import Callable, Sequence
 import pyperclip
 
 from blib import db, news, sanitizer
-from blib.catalog import collect_books
+from blib.catalog import collect_books, collect_catalog
 from blib.library import (
     KIND_FOLDER,
     Book,
@@ -75,7 +75,7 @@ clean [dirs] [apply] — почистить имена в корне библи�
        прогон, с apply — переименовать (спросит подтверждение); dirs — вместе
        с папками; отчёт — в _logs/rename_log_<дата>.csv;
 status — корень, путь к базе _booklibrary\\library.db, версия схемы, число
-       файлов и книг, разбор library.log и сверка его с базой;
+       файлов, книг и серий, разбор library.log и сверка его с базой;
 rebuild — перестроить каталог по диску: обновить files в базе и заново
        экспортировать library.log; книги и связи не трогает;
 help — эта справка;
@@ -330,11 +330,17 @@ def _run_status(root, out: Callable[[str], None]) -> None:
     finally:
         conn.close()
 
+    try:
+        series_count = len(collect_catalog(root).series)
+    except OSError:
+        series_count = 0
+
     out(f"status: {root}")
     out(f"  база:        {db.db_path(root)}")
     out(f"  схема:       v{version}")
     out(f"  файлов:      {total.files}")
     out(f"  книг:        {total.books}")
+    out(f"  серий:       {series_count} (только в памяти)")
 
     try:
         analysis = analyze_log(root)

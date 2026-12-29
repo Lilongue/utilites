@@ -14,19 +14,48 @@
 владелец помечает так папки с комиксами, фотоальбомами или html-книгами.
 Внутрь такой папки обход не идёт: её содержимое — это и есть книга. Маркер в
 самом корне библиотеки ничего не меняет: корень — не книга.
+
+Папка, в которой лежит маркер ``.series``, — серия (именованная группа книг,
+например томов или выпусков). Обход внутрь идёт как обычно, а сама папка
+попадает в список :class:`Series`. Маркер ``.book`` проверяется первым:
+папка с обоими маркерами — книга-папка, а ``.series`` игнорируется. Серия
+сейчас — только метка на диске: в базу и ``library.log`` не попадает.
 """
 
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 
 from blib.library import KIND_FOLDER, Book
 from blib.names import (
     has_folder_book_marker,
+    has_series_marker,
     is_book_file,
     patterns_for,
     patterns_for_folder,
 )
+
+
+@dataclass(frozen=True)
+class Series:
+    """Серия книг: папка с маркером ``.series``.
+
+    ``name`` — имя папки (оно же название серии), ``path`` — путь папки
+    относительно корня. Пока серия существует только в памяти как метка на
+    диске и не попадает ни в базу, ни в ``library.log``.
+    """
+
+    name: str
+    path: str
+
+
+@dataclass
+class Catalog:
+    """Каталог в памяти: книги и серии, собранные одним обходом."""
+
+    books: list[Book]
+    series: list[Series]
 
 
 def extended_path(path) -> str:
@@ -47,12 +76,24 @@ def _sort_key(name: str) -> tuple[str, str]:
 def collect_books(root) -> list[Book]:
     """Собрать книги из корня библиотеки.
 
-    Возвращает список :class:`Book` с id по порядку обхода и путями
-    относительно ``root``. Папка с маркером ``.book`` даёт одну книгу и
-    дальше не обходится.
+    Обёртка над :func:`collect_catalog`: возвращает только книги. Папка с
+    маркером ``.book`` даёт одну книгу и дальше не обходится.
+    """
+    return collect_catalog(root).books
+
+
+def collect_catalog(root) -> Catalog:
+    """Собрать книги и серии из корня библиотеки одним обходом.
+
+    Возвращает :class:`Catalog`: книги с id по порядку обхода и путями
+    относительно ``root``, а также серии — папки с маркером ``.series``.
+    Папка с маркером ``.book`` даёт одну книгу и дальше не обходится; маркер
+    ``.book`` проверяется первым, поэтому папка с обоими маркерами —
+    книга-папка, а ``.series`` игнорируется.
     """
     walk_root = extended_path(root)
     books: list[Book] = []
+    series: list[Series] = []
 
     for dirpath, dirnames, filenames in os.walk(walk_root):
         # Служебные папки (``_new``, ``_logs``) — не часть каталога книг.
@@ -76,6 +117,9 @@ def collect_books(root) -> list[Book]:
             dirnames[:] = []
             continue
 
+        if relative_dir != "." and has_series_marker(filenames):
+            series.append(Series(name=os.path.basename(dirpath), path=relative_dir))
+
         for name in sorted(filenames, key=_sort_key):
             if not is_book_file(name):
                 continue
@@ -91,4 +135,4 @@ def collect_books(root) -> list[Book]:
                 )
             )
 
-    return books
+    return Catalog(books=books, series=series)

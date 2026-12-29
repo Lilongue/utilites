@@ -174,3 +174,41 @@ def test_rebuild_preserves_path_spelling(tmp_path):
     assert [record.path for record in _stored_files(tmp_path)] == [
         f"My Books{SEP}Book.PDF"
     ]
+
+
+def test_rebuild_picks_up_folder_book_marker_added(tmp_path):
+    """Добавление маркера .book превращает папку в одну книгу при повторном rebuild."""
+    folder = tmp_path / "Комикс"
+    folder.mkdir()
+    (folder / "01.jpg").write_text("x", encoding="utf-8")
+    (folder / "02.jpg").write_text("x", encoding="utf-8")
+
+    first = rebuild(tmp_path)
+
+    assert first == []  # картинки — не книги, маркера ещё нет
+
+    (folder / ".book").write_text("", encoding="utf-8")
+    second = rebuild(tmp_path)
+
+    assert [(book.name, book.kind) for book in second] == [("Комикс", KIND_FOLDER)]
+    assert set(_stored_files(tmp_path)) == {
+        FileRecord("Комикс", "Комикс", KIND_FOLDER),
+    }
+
+
+def test_rebuild_drops_folder_book_when_marker_removed(tmp_path):
+    """Снятие маркера .book убирает книгу-папку; картинки книгой не становятся."""
+    folder = tmp_path / "Комикс"
+    folder.mkdir()
+    (folder / ".book").write_text("", encoding="utf-8")
+    (folder / "01.jpg").write_text("x", encoding="utf-8")
+
+    first = rebuild(tmp_path)
+
+    assert [(book.name, book.kind) for book in first] == [("Комикс", KIND_FOLDER)]
+
+    (folder / ".book").unlink()
+    second = rebuild(tmp_path)
+
+    assert second == []  # картинки — не книги
+    assert _stored_files(tmp_path) == []
