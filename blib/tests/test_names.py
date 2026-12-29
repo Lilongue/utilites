@@ -5,9 +5,11 @@ from blib.names import (
     BOOK_EXTENSIONS,
     FOLDER_BOOK_MARKER,
     SEP_FOR_STAT,
+    SERIES_MARKER,
     extension_of,
     get_patterns,
     has_folder_book_marker,
+    has_series_marker,
     is_book_file,
     is_folder_book,
     patterns_for,
@@ -100,6 +102,17 @@ def test_has_folder_book_marker_is_case_insensitive():
     """Наличие .book определяется без учёта регистра и только по точному имени."""
     assert has_folder_book_marker([".BOOK"]) is True
     assert has_folder_book_marker(["readme.md", ".book.bak"]) is False
+
+
+def test_series_marker_is_not_a_book_file():
+    """Сам маркер .series не считается книжным файлом."""
+    assert is_book_file(SERIES_MARKER) is False
+
+
+def test_has_series_marker_is_case_insensitive():
+    """Наличие .series определяется без учёта регистра и только по точному имени."""
+    assert has_series_marker([".SERIES"]) is True
+    assert has_series_marker(["readme.md", ".series.bak"]) is False
 
 
 def test_is_folder_book(tmp_path):

@@ -44,6 +44,10 @@ BOOK_EXTENSIONS = (
 # Маркер папки-книги: файл с таким именем в папке делает её одной книгой.
 FOLDER_BOOK_MARKER = ".book"
 
+# Маркер папки-серии: файл с таким именем объявляет папку серией книг.
+# В отличие от .book, обход внутрь не прекращается (см. blib.catalog).
+SERIES_MARKER = ".series"
+
 
 def extension_of(filename: str) -> str:
     """Расширение без точки в нижнем регистре; пустая строка, если его нет."""
@@ -58,6 +62,11 @@ def is_book_file(filename: str) -> bool:
 def has_folder_book_marker(names: Iterable[str]) -> bool:
     """Есть ли среди имён содержимого папки маркер папки-книги ``.book``."""
     return any(name.lower() == FOLDER_BOOK_MARKER for name in names)
+
+
+def has_series_marker(names: Iterable[str]) -> bool:
+    """Есть ли среди имён содержимого папки маркер серии ``.series``."""
+    return any(name.lower() == SERIES_MARKER for name in names)
 
 
 def is_folder_book(folder) -> bool:

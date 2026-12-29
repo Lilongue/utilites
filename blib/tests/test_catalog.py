@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from blib.catalog import collect_books, extended_path
+from blib.catalog import Catalog, Series, collect_books, collect_catalog, extended_path
 from blib.library import KIND_FILE, KIND_FOLDER
 
 SEP = os.sep
@@ -179,6 +179,81 @@ def test_folder_book_and_files_side_by_side(tmp_path):
         ("Book.pdf", KIND_FILE),
         ("Comic", KIND_FOLDER),
     ]
+
+
+def test_folder_without_marker_is_not_one_book(tmp_path):
+    """Папка с PDF без маркера — не книга-папка: каждый PDF — отдельная книга."""
+    folder = tmp_path / "Куча"
+    folder.mkdir()
+    for i in range(18):
+        (folder / f"Книга {i}.pdf").write_text("x", encoding="utf-8")
+
+    catalog = collect_catalog(tmp_path)
+
+    assert len(catalog.books) == 18
+    assert all(book.kind == KIND_FILE for book in catalog.books)
+    assert catalog.series == []
+
+
+def test_series_is_collected_with_name_and_path(tmp_path):
+    """Папка с маркером .series попадает в список серий с именем и путём."""
+    series = tmp_path / "Фантастика" / "Дюна"
+    series.mkdir(parents=True)
+    (series / ".series").write_text("", encoding="utf-8")
+    (series / "Том 1.pdf").write_text("x", encoding="utf-8")
+    (series / "Том 2.pdf").write_text("x", encoding="utf-8")
+
+    catalog = collect_catalog(tmp_path)
+
+    assert catalog.series == [Series("Дюна", f"Фантастика{SEP}Дюна")]
+    assert [(book.name, book.kind) for book in catalog.books] == [
+        ("Том 1.pdf", KIND_FILE),
+        ("Том 2.pdf", KIND_FILE),
+    ]
+
+
+def test_series_does_not_stop_descent(tmp_path):
+    """Маркер .series не останавливает обход: книги внутри находятся как обычно."""
+    series = tmp_path / "Серия"
+    series.mkdir()
+    (series / ".series").write_text("", encoding="utf-8")
+    (series / "Том 1.pdf").write_text("x", encoding="utf-8")
+    volume = series / "Том 2"
+    volume.mkdir()
+    (volume / ".book").write_text("", encoding="utf-8")
+    (volume / "page.png").write_text("x", encoding="utf-8")
+
+    catalog = collect_catalog(tmp_path)
+
+    assert [book.name for book in catalog.books] == ["Том 1.pdf", "Том 2"]
+    assert catalog.series == [Series("Серия", "Серия")]
+
+
+def test_book_marker_wins_over_series_marker(tmp_path):
+    """Папка с .book и .series — книга-папка, а .series игнорируется."""
+    folder = tmp_path / "Книга"
+    folder.mkdir()
+    (folder / ".book").write_text("", encoding="utf-8")
+    (folder / ".series").write_text("", encoding="utf-8")
+    (folder / "01.jpg").write_text("x", encoding="utf-8")
+
+    catalog = collect_catalog(tmp_path)
+
+    assert [(book.name, book.kind) for book in catalog.books] == [
+        ("Книга", KIND_FOLDER)
+    ]
+    assert catalog.series == []
+
+
+def test_collect_books_matches_catalog_books(tmp_path):
+    """collect_books возвращает те же книги, что и collect_catalog."""
+    (tmp_path / "Book.pdf").write_text("x", encoding="utf-8")
+    series = tmp_path / "Серия"
+    series.mkdir()
+    (series / ".series").write_text("", encoding="utf-8")
+    (series / "Том.pdf").write_text("x", encoding="utf-8")
+
+    assert collect_books(tmp_path) == collect_catalog(tmp_path).books
 
 
 def test_extended_path_for_local_dir(tmp_path):

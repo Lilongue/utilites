@@ -482,6 +482,19 @@ def test_status_counts_files_and_books(books, tmp_path):
     assert "книг:        0" in text
 
 
+def test_status_reports_series_count(books, tmp_path):
+    """status показывает число папок-серий из памяти, а не из базы."""
+    series = tmp_path / "Дюна"
+    series.mkdir()
+    (series / ".series").write_text("", encoding="utf-8")
+    (series / "Том 1.pdf").write_text("x", encoding="utf-8")
+    lines, out = _collector()
+
+    run(books, tmp_path, prompt=_Prompt("status", "quit"), out=out)
+
+    assert "серий:       1 (только в памяти)" in "\n".join(lines)
+
+
 def test_status_analyzes_log_and_reports_divergence(books, tmp_path):
     """status разбирает library.log и показывает расхождение с базой."""
     from blib import db

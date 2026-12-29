@@ -7,6 +7,12 @@
 [requirements/CONTEXT.md](requirements/CONTEXT.md), план — в
 [plans/IMPLEMENTATION-PLAN.md](plans/IMPLEMENTATION-PLAN.md).
 
+## 30 декабря 2026 г.
+
+* **Шаг 3: книга-папка и серии.** Папка с маркером `.book` — одна строка в
+  `files`. Введён маркер `.series`: серия живёт только в памяти, `status`
+  показывает её число.
+
 ## 18 декабря 2026 г.
 
 * В REPL добавлена команда полной перестройки каталога `rebuild`.
