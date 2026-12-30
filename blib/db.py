@@ -201,6 +201,14 @@ def read_books(conn: sqlite3.Connection) -> list[BookRecord]:
     ]
 
 
+def read_book_files(conn: sqlite3.Connection) -> list[tuple[int, str]]:
+    """Все связи «книга ↔ файл» как ``(book_id, path)`` в стабильном порядке."""
+    rows = conn.execute(
+        "SELECT book_id, path FROM book_files ORDER BY book_id, path"
+    ).fetchall()
+    return [(book_id, path) for book_id, path in rows]
+
+
 def add_file(conn: sqlite3.Connection, record: FileRecord) -> None:
     """Добавить одну запись ``files``."""
     conn.execute(

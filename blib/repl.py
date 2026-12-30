@@ -1,4 +1,4 @@
-"""REPL: ``calc``, ``many``, ``scan``, ``clean``, ``status``, ``rebuild``, ``help``, ``quit``.
+"""REPL: ``calc``, ``many``, ``scan``, ``clean``, ``status``, ``rebuild``, ``find``, ``open``, ``help``, ``quit``.
 
 Повторяет цикл ``runner.execute_commands`` замороженного ``booklibrary``:
 команда вводится в консоли, имя файла или папка берётся из буфера обмена,
@@ -25,6 +25,11 @@
 ``rebuild`` перестраивает производный каталог: собирает его в памяти, сохраняет
 в ``files`` и экспортирует в ``library.log``; ``books`` и ``book_files`` не
 трогает. Новый список сразу становится каталогом текущей сессии REPL.
+
+``find`` ищет по базе (``files`` и ``books``, см. :mod:`blib.find`) и запоминает
+результаты; ``open <номер>`` открывает результат предыдущего ``find``. Поиск
+работает по базе, а не по ``library.log``, поэтому до ``rebuild`` он видит
+пустой каталог.
 """
 
 from __future__ import annotations
@@ -35,7 +40,7 @@ from collections.abc import Callable, Sequence
 
 import pyperclip
 
-from blib import db, news, sanitizer
+from blib import db, find, news, sanitizer
 from blib.catalog import collect_books, collect_catalog
 from blib.library import (
     KIND_FOLDER,
@@ -78,6 +83,10 @@ status — корень, путь к базе _booklibrary\\library.db, верс
        файлов, книг и серий, разбор library.log и сверка его с базой;
 rebuild — перестроить каталог по диску: обновить files в базе и заново
        экспортировать library.log; книги и связи не трогает;
+find <текст> — искать по имени и пути файлов, по названию и автору книг
+       (без учёта регистра, с транслитерацией рус/лат); до 10 результатов;
+open <номер> — открыть результат последнего find: файл — приложением по
+       умолчанию, папку-книгу — папкой, книгу без файла — сообщением;
 help — эта справка;
 quit — выход."""
 
@@ -394,6 +403,47 @@ def _run_rebuild(root, out: Callable[[str], None]) -> list[Book] | None:
     return books
 
 
+def _run_find(root, query, out, *, limit: int = find.FIND_LIMIT) -> list[find.Result]:
+    """``find <текст>``: поиск по базе; возвращает результаты для ``open``."""
+    try:
+        results, total = find.search(root, query, limit=limit)
+    except db.DatabaseError as error:
+        out(f"find: {error}")
+        return []
+    out(f"find: {query}")
+    if not results:
+        out("не найдено")
+        return []
+    for line in find.format_results(results, total):
+        out(line)
+    return results
+
+
+def _run_open(
+    root,
+    argument: str,
+    last_results: Sequence[find.Result],
+    out: Callable[[str], None],
+    *,
+    opener: Callable[[str], None] | None,
+) -> None:
+    """``open <номер>``: открыть результат последнего ``find``."""
+    if not last_results:
+        out("open: результатов пока нет — сначала выполните find.")
+        return
+    try:
+        number = int(argument.strip())
+    except ValueError:
+        out("open: нужен номер результата (например, open 2).")
+        return
+    if not 1 <= number <= len(last_results):
+        out(f"open: нет результата с номером {number}.")
+        return
+    message = find.open_target(root, last_results[number - 1], opener=opener)
+    if message is not None:
+        out(message)
+
+
 def run(
     books: Sequence[Book],
     root,
@@ -401,6 +451,7 @@ def run(
     paste: Callable[[], str] | None = None,
     prompt: Callable[[str], str] | None = None,
     out: Callable[[str], None] | None = None,
+    opener: Callable[[str], None] | None = None,
     threshold: int = DEFAULT_THRESHOLD,
     calc_limit: int = CALC_LIMIT,
     many_limit: int = MANY_LIMIT,
@@ -412,8 +463,9 @@ def run(
     prompt = input if prompt is None else prompt
     out = print if out is None else out
 
-    out("Введите команду: calc, many, scan, clean, status, rebuild, help или quit.")
+    out("Введите команду: calc, many, scan, clean, status, rebuild, find, open, help или quit.")
     last_command: str | None = None
+    last_results: list[find.Result] = []
     while True:
         try:
             raw = prompt(PROMPT)
@@ -473,5 +525,16 @@ def run(
             updated = _run_rebuild(root, out)
             if updated is not None:
                 books = updated
+            continue
+        if name == "find":
+            last_command = line
+            if argument.strip():
+                last_results = _run_find(root, argument, out)
+            else:
+                out("find: укажите текст для поиска.")
+            continue
+        if name == "open":
+            last_command = line
+            _run_open(root, argument, last_results, out, opener=opener)
             continue
         out(f"Неизвестная команда: {line!r}. Введите help.")

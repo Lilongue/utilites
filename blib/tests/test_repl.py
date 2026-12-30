@@ -630,3 +630,101 @@ def test_rebuild_error_is_reported_and_repl_continues(books, tmp_path, monkeypat
 
     assert code == 0
     assert "rebuild: не удалось сохранить каталог: диск занят" in "\n".join(lines)
+
+
+def test_find_lists_results_and_open_opens(tmp_path):
+    """find нумерует результаты, open открывает выбранный подставным открывателем."""
+    from blib import db
+
+    with db.write_transaction(tmp_path) as conn:
+        db.add_file(conn, db.FileRecord("A.pdf", "A.pdf"))
+        db.add_file(conn, db.FileRecord("B.pdf", "B.pdf"))
+    opened = []
+    lines, out = _collector()
+
+    code = run(
+        [],
+        tmp_path,
+        prompt=_Prompt("find pdf", "open 2", "quit"),
+        out=out,
+        opener=opened.append,
+    )
+
+    text = "\n".join(lines)
+    assert code == 0
+    assert "find: pdf" in text
+    assert " 1. A.pdf" in text
+    assert " 2. B.pdf" in text
+    assert opened == [str(tmp_path / "B.pdf")]
+
+
+def test_find_reports_not_found(tmp_path):
+    """find без совпадений сообщает «не найдено»."""
+    from blib import db
+
+    with db.write_transaction(tmp_path) as conn:
+        db.add_file(conn, db.FileRecord("A.pdf", "A.pdf"))
+    lines, out = _collector()
+
+    run([], tmp_path, prompt=_Prompt("find zebra", "quit"), out=out)
+
+    assert "не найдено" in "\n".join(lines)
+
+
+def test_find_without_query_reports_hint(tmp_path):
+    """find без текста подсказывает, что нужен запрос."""
+    lines, out = _collector()
+
+    run([], tmp_path, prompt=_Prompt("find", "quit"), out=out)
+
+    assert "укажите текст" in "\n".join(lines)
+
+
+def test_find_matches_transliterated_query_in_repl(tmp_path):
+    """find в REPL находит латинское имя по кириллическому запросу."""
+    from blib import db
+
+    with db.write_transaction(tmp_path) as conn:
+        db.add_file(conn, db.FileRecord("kniga_avtor.pdf", "kniga_avtor.pdf"))
+    lines, out = _collector()
+
+    run([], tmp_path, prompt=_Prompt("find книга", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert "kniga_avtor.pdf" in text
+    assert "не найдено" not in text
+
+
+def test_open_before_find_reports_hint(tmp_path):
+    """open до find сообщает, что результатов пока нет."""
+    lines, out = _collector()
+
+    run([], tmp_path, prompt=_Prompt("open 1", "quit"), out=out)
+
+    assert "сначала выполните find" in "\n".join(lines)
+
+
+def test_open_invalid_number_reports(tmp_path):
+    """open с номером вне выдачи или не числом даёт понятное сообщение."""
+    from blib import db
+
+    with db.write_transaction(tmp_path) as conn:
+        db.add_file(conn, db.FileRecord("A.pdf", "A.pdf"))
+    lines, out = _collector()
+
+    run([], tmp_path, prompt=_Prompt("find pdf", "open 5", "open x", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert "нет результата с номером 5" in text
+    assert "нужен номер результата" in text
+
+
+def test_help_lists_find_and_open(books, tmp_path):
+    """help перечисляет команды find и open."""
+    lines, out = _collector()
+
+    run(books, tmp_path, paste=lambda: "", prompt=_Prompt("help", "quit"), out=out)
+
+    text = "\n".join(lines)
+    assert "find <текст>" in text
+    assert "open <номер>" in text
